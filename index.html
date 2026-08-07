@@ -264,6 +264,34 @@
    ※ 로컬(file://)에서 그냥 열면 /api/chat 이 없으므로 자동으로 로컬 폴백이 동작합니다. */
 const CHAT_ENDPOINT = "/api/chat";
 
+/* ---------- 공용 백엔드 (구글 시트 + Apps Script) ----------
+   배포한 Apps Script 웹앱 URL을 아래에 넣으면, 학급 모든 기기의 점수·오답이
+   구글 시트 한 곳에 모여 관리자 대시보드에서 전체 학생 데이터를 볼 수 있습니다.
+   비워두면(""), 기존처럼 이 기기(localStorage)에만 저장됩니다. */
+const BACKEND_URL = "https://script.google.com/macros/s/AKfycbzGiEzJQa6Dn25cKNga99eoxhIQyD-_7JPtgLAfcf9oyZP4MFo8vLzd5l5mG95XyldPyw/exec";
+
+function backendPost(payload){          // 쓰기(비동기·실패해도 게임에 영향 없음)
+  if(!BACKEND_URL) return;
+  try{ fetch(BACKEND_URL,{method:"POST",body:JSON.stringify(payload)}).catch(()=>{}); }catch(e){}
+}
+async function backendLoad(){           // 읽기(대시보드 집계)
+  if(!BACKEND_URL) return null;
+  try{
+    const res=await fetch(BACKEND_URL+"?action=all&t="+Date.now());
+    if(!res.ok) return null;
+    const d=await res.json();
+    return (d&&d.ok)?d:null;
+  }catch(e){ return null; }
+}
+function adminRefresh(){                // 관리자 화면에서 서버 데이터 새로고침
+  if(!BACKEND_URL) return;
+  backendLoad().then(d=>{ if(d){ state.remote=d; if(String(state.screen||"").indexOf("admin")===0) render(); } });
+}
+function srcNote(){                     // 데이터 출처 안내(로컬/서버) + 새로고침
+  if(!BACKEND_URL) return `<div class="hint">💾 <b>이 기기</b>에만 저장된 데이터예요. (공용 서버 미설정 — 전체 학생을 모으려면 BACKEND_URL 설정)</div>`;
+  return `<div class="hint">☁️ <b>공용 서버(전체 학생)</b> 데이터 ${state.remote?"":"· 불러오는 중…"} <button class="btn sm" style="margin-left:6px" onclick="adminRefresh()">↻ 새로고침</button></div>`;
+}
+
 /* ---------- 상수 ---------- */
 const TOTAL = 15;
 const ADMIN_PW = "1234";
@@ -386,6 +414,7 @@ function chosung(str){
 function recordWrong(term){
   const w=loadWrong(); w[term]=(w[term]||0)+1; saveWrong(w);
   if(!state.myWrong.includes(term)) state.myWrong.push(term);
+  backendPost({action:"wrong", sid:state.user.sid, name:state.user.name, term}); // 공용 서버에도 집계
 }
 /* 랭킹 저장 */
 function recordScore(gameKey,score){
@@ -394,6 +423,7 @@ function recordScore(gameKey,score){
   r[gameKey].sort((a,b)=>b.score-a.score);
   r[gameKey]=r[gameKey].slice(0,50);
   saveRanks(r);
+  backendPost({action:"score", sid:state.user.sid, name:state.user.name, gameKey, score}); // 공용 서버에도 집계
 }
 /* 학습 진행 표시 */
 function markStudied(idx){
@@ -439,7 +469,8 @@ function rowsToTerms(rows){
 /* =========================================================
    화면 라우팅
    ========================================================= */
-function go(screen,data){ state.screen=screen; state.screenData=data||{}; render(); window.scrollTo(0,0); }
+function go(screen,data){ state.screen=screen; state.screenData=data||{}; render(); window.scrollTo(0,0);
+  if(BACKEND_URL && String(screen).indexOf("admin")===0) adminRefresh(); }
 function goHome(){ go(state.user ? "home" : "login"); }
 
 /* ===== 테마(라이트/다크) ===== */
@@ -1006,13 +1037,17 @@ ROUTES.admin = ()=>{
       <div class="tile" onclick="go('adminUpload')"><span class="emoji">📤</span>시트 업로드<small>용어 15개 등록</small></div>
       <div class="tile" onclick="go('adminRanks')"><span class="emoji">📊</span>게임별 랭킹<small>점수 대시보드</small></div>
       <div class="tile" onclick="go('adminWrong')"><span class="emoji">📉</span>오답 순위<small>많이 틀린 용어</small></div>
+      <div class="tile" onclick="go('adminStudents')"><span class="emoji">👥</span>참여 학생<small>접속·플레이 현황</small></div>
       <div class="tile" onclick="go('adminData')"><span class="emoji">📚</span>현재 데이터<small>15개 확인</small></div>
     </div>
     <button class="btn sec wide" style="margin-top:16px" onclick="resetAll()">⚠️ 랭킹·오답 기록 초기화</button>
   </div>`;
 };
 function resetAll(){
-  if(confirm("모든 랭킹과 오답 기록을 지울까요?")){ saveRanks({}); saveWrong({}); toast("초기화 완료"); }
+  const msg = BACKEND_URL
+    ? "이 기기의 로컬 기록을 지웁니다.\n(공용 서버(구글 시트) 데이터는 시트에서 직접 지워야 해요.)\n계속할까요?"
+    : "모든 랭킹과 오답 기록을 지울까요?";
+  if(confirm(msg)){ saveRanks({}); saveWrong({}); toast("이 기기 기록 초기화 완료"); }
 }
 
 /* ---- 시트 업로드 ---- */
@@ -1075,22 +1110,21 @@ ROUTES.adminData = ()=>{
   </div>`;
 };
 
-/* ---- 게임별 랭킹 대시보드 ---- */
+/* ---- 게임별 랭킹 대시보드 (공용 서버 있으면 전체 학생, 없으면 이 기기) ---- */
 ROUTES.adminRanks = ()=>{
-  const ranks=loadRanks();
+  const ranks = (state.remote && state.remote.ranks) || loadRanks();
   const blocks=Object.keys(GAMES).map(k=>{
     const list=(ranks[k]||[]).slice(0,10);
     const rows=list.length? list.map((r,i)=>`<tr><td class="rank">${i+1}</td><td>${esc(r.name)}</td><td class="muted">${esc(r.sid)}</td><td style="text-align:right;font-weight:700">${r.score}점</td></tr>`).join("")
       : `<tr><td colspan="4" class="muted center">기록 없음</td></tr>`;
     return `<div class="card-box"><h3>${GAMES[k].label}</h3><table><tr><th>순위</th><th>부캐</th><th>학번</th><th style="text-align:right">점수</th></tr>${rows}</table></div>`;
   }).join("");
-  return topbar("게임별 랭킹","admin")+`<div class="screen"><div class="hint">각 게임 상위 10명 기록이에요.</div><div class="grid-blocks">${blocks}</div></div>`;
+  return topbar("게임별 랭킹","admin")+`<div class="screen">${srcNote()}<div class="hint">각 게임 상위 5~10명 기록이에요.</div><div class="grid-blocks">${blocks}</div></div>`;
 };
 
 /* ---- 오답 순위 대시보드 ---- */
 ROUTES.adminWrong = ()=>{
-  const w=loadWrong();
-  const arr=Object.entries(w).sort((a,b)=>b[1]-a[1]);
+  const arr = (state.remote && state.remote.wrong) || Object.entries(loadWrong()).sort((a,b)=>b[1]-a[1]);
   const max=arr.length?arr[0][1]:1;
   const bars=arr.length? arr.map(([term,cnt],i)=>`
     <div class="bar-row">
@@ -1101,8 +1135,23 @@ ROUTES.adminWrong = ()=>{
     : `<p class="muted center">아직 오답 기록이 없어요.</p>`;
   return topbar("오답 용어 순위","admin")+`
   <div class="screen">
+    ${srcNote()}
     <div class="hint">학생들이 많이 틀린 용어 순서예요. 복습 지도에 활용하세요!</div>
     <div class="card-box">${bars}</div>
+  </div>`;
+};
+
+/* ---- 참여 학생 현황 (공용 서버 필요) ---- */
+ROUTES.adminStudents = ()=>{
+  const list = (state.remote && state.remote.students) || [];
+  const rows = list.length
+    ? list.map((s,i)=>`<tr><td class="rank">${i+1}</td><td>${esc(s.name)}</td><td class="muted">${esc(s.sid)}</td><td style="text-align:center">${s.plays}판</td><td style="text-align:right;font-weight:700">${s.best}점</td></tr>`).join("")
+    : `<tr><td colspan="5" class="muted center">${BACKEND_URL?"아직 참여 기록이 없어요.":"공용 서버(BACKEND_URL)를 설정하면 학생 참여 현황이 모여요."}</td></tr>`;
+  return topbar("참여 학생","admin")+`
+  <div class="screen">
+    ${srcNote()}
+    <div class="hint">게임을 플레이한 학생 목록이에요. (플레이 많은 순)</div>
+    <div class="card-box"><table><tr><th>#</th><th>부캐</th><th>학번</th><th style="text-align:center">플레이</th><th style="text-align:right">최고점</th></tr>${rows}</table></div>
   </div>`;
 };
 
