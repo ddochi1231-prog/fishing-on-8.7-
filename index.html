@@ -153,10 +153,11 @@
 
   /* hard game */
   .hard-stage{position:relative;height:64vh;max-height:520px;background:linear-gradient(#bfe3ff,#eaf5ff 60%);border-radius:16px;overflow:hidden;margin-top:8px;border:2px solid #cfe4ff;}
-  .hard-clue{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:74%;max-width:250px;background:#fff;border-radius:14px;box-shadow:var(--shadow);padding:8px;text-align:center;z-index:6;border:2px solid var(--primary);}
-  .hard-clue img{width:100%;height:66px;object-fit:contain;background:var(--line);border-radius:8px;}
-  .hard-clue .cluedesc{font-size:12px;line-height:1.3;margin-top:5px;font-weight:600;}
-  .fword{position:absolute;transform:translateX(-50%);background:#fff;border:2px solid var(--primary);color:var(--ink);border-radius:10px;padding:5px 10px;font-size:14px;font-weight:800;white-space:nowrap;box-shadow:var(--shadow);z-index:4;}
+  /* Hard 화면은 항상 밝은 하늘색 배경이므로, 글상자는 테마와 무관하게 '밝은 배경 + 진한 글자'로 고정해 가독성 확보 */
+  .hard-clue{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:74%;max-width:250px;background:#ffffff;color:#000000;border-radius:14px;box-shadow:0 4px 14px rgba(20,40,80,.25);padding:8px;text-align:center;z-index:6;border:2px solid #2f6bff;}
+  .hard-clue img{width:100%;height:66px;object-fit:contain;background:#eef3fb;border-radius:8px;}
+  .hard-clue .cluedesc{font-size:14px;line-height:1.4;margin-top:5px;font-weight:700;color:#000000;}
+  .fword{position:absolute;transform:translateX(-50%);background:#ffffff;border:2px solid #2f6bff;color:#000000;border-radius:10px;padding:7px 12px;font-size:16px;font-weight:800;white-space:nowrap;box-shadow:0 3px 10px rgba(20,40,80,.28);z-index:4;}
   .fword.hit{background:var(--accent);border-color:var(--accent);color:#5a4300;animation:pop .4s;}
   .chosung{position:absolute;top:46%;left:50%;transform:translate(-50%,-50%);background:#ffde59;color:#5a4300;font-weight:800;font-size:24px;letter-spacing:6px;padding:6px 18px;border-radius:12px;z-index:7;box-shadow:var(--shadow);}
   .hard-start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb, var(--bg) 55%, transparent);z-index:10;}
@@ -841,6 +842,14 @@ function renderWords(){
     `<div class="fword" data-w="${k}" style="left:${w.x}%;top:${w.y}px">${esc(state.terms[w.idx].term)}</div>`
   ).join("");
   building.insertAdjacentHTML('beforebegin', html);
+  // 긴 단어가 화면 좌우 끝에서 잘리지 않도록 실제 폭을 재서 안쪽으로 보정
+  const stageW=stage.clientWidth;
+  stage.querySelectorAll('.fword').forEach(el=>{
+    const half=el.offsetWidth/2, pad=6;
+    let cx=(parseFloat(el.style.left)/100)*stageW;      // % → px 중심좌표
+    cx=Math.max(half+pad, Math.min(stageW-half-pad, cx));
+    el.style.left=cx+"px";                               // px로 고정(낙하 루프는 top만 갱신)
+  });
 }
 function loopHard(){
   const h=state.hard; if(state.screen!=="hard"){ return; }
