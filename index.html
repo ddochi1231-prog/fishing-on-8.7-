@@ -1,0 +1,1174 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Flashing ON — 플래시카드 게임</title>
+<style>
+  :root{
+    /* ===== 라이트 테마 (기본) ===== */
+    --bg:#e6e9f0;          /* 중성 배경 */
+    --card:#e6e9f0;        /* 컴포넌트도 배경과 같은 톤 */
+    --sd:#c3c8d4;          /* 어두운 그림자 (우하단) */
+    --sl:#ffffff;          /* 밝은 그림자 (좌상단) */
+    --primary:#3a6ff0;
+    --primary-d:#1f49c9;
+    --accent:#e0921a;      /* 강조색(밝은 배경에서도 대비 확보) */
+    --accent-ink:#5a4300;  /* 강조색 위 텍스트 */
+    --good:#22a05e;
+    --bad:#e04747;
+    --ink:#2c3242;         /* 본문 텍스트(고대비) */
+    --muted:#6c778d;
+    --line:#d3d8e2;
+    /* 뉴모피즘 그림자: 밝은+어두운 동시 사용 (색은 --sd/--sl 참조 → 테마별 자동 반영) */
+    --shadow:6px 6px 13px var(--sd), -6px -6px 13px var(--sl);
+    --shadow-sm:4px 4px 8px var(--sd), -4px -4px 8px var(--sl);
+    --shadow-in:inset 4px 4px 8px var(--sd), inset -4px -4px 8px var(--sl);
+    --radius:18px;
+  }
+  /* ===== 다크 테마 토큰 ===== */
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#20232a; --card:#20232a;
+      --sd:#171920; --sl:#2c303a;
+      --primary:#7aa2ff; --primary-d:#5a80e0;
+      --accent:#ffc24d; --accent-ink:#40300a;
+      --good:#4fd18a; --bad:#ff7d7d;
+      --ink:#e9ecf3; --muted:#9aa4ba; --line:#333947;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#20232a; --card:#20232a;
+    --sd:#171920; --sl:#2c303a;
+    --primary:#7aa2ff; --primary-d:#5a80e0;
+    --accent:#ffc24d; --accent-ink:#40300a;
+    --good:#4fd18a; --bad:#ff7d7d;
+    --ink:#e9ecf3; --muted:#9aa4ba; --line:#333947;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+    background:var(--bg);
+    color:var(--ink);
+    font-size:17px;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  #app{max-width:520px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;}
+  .screen{padding:14px 16px 90px;flex:1;animation:fade .25s ease;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+  h1,h2,h3{margin:0 0 10px;}
+  h1{font-size:26px;}
+  h2{font-size:21px;}
+  .muted{color:var(--muted);font-size:14px;}
+  .center{text-align:center;}
+
+  /* buttons */
+  button{font-family:inherit;cursor:pointer;border:none;}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    min-height:52px;padding:0 20px;border-radius:16px;font-size:18px;font-weight:800;
+    background:var(--card);color:var(--primary);width:100%;box-shadow:var(--shadow);
+    transition:box-shadow .12s,transform .08s,color .12s;
+  }
+  .btn:active{box-shadow:var(--shadow-in);transform:scale(.99);}
+  .btn.sec{color:var(--muted);}
+  .btn.ghost{background:transparent;color:var(--muted);box-shadow:none;min-height:44px;font-size:15px;}
+  .btn.ghost:active{box-shadow:none;}
+  .btn.accent{color:var(--accent);}
+  .btn.sm{min-height:44px;font-size:15px;padding:0 14px;width:auto;}
+  .btn.wide{margin-top:10px;}
+  .row{display:flex;gap:10px;}
+  .row .btn{flex:1;}
+
+  input,select,textarea{
+    font-family:inherit;font-size:18px;width:100%;min-height:52px;
+    padding:0 16px;border:none;border-radius:14px;background:var(--bg);color:var(--ink);
+    box-shadow:var(--shadow-in);
+  }
+  input:focus,select:focus,textarea:focus{outline:none;box-shadow:var(--shadow-in),0 0 0 2px var(--primary);}
+  label{display:block;font-weight:700;margin:14px 0 6px;font-size:15px;}
+
+  .card-box{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:14px;}
+  .pill{display:inline-block;background:var(--bg);color:var(--primary);border-radius:999px;padding:5px 14px;font-size:13px;font-weight:700;box-shadow:var(--shadow-sm);}
+
+  /* top bar + progress */
+  .topbar{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 16px 8px;}
+  .topbar-inner{display:flex;align-items:center;gap:10px;}
+  .back{background:var(--card);border:none;border-radius:14px;min-width:44px;min-height:44px;font-size:20px;color:var(--ink);display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow-sm);}
+  .back:active{box-shadow:var(--shadow-in);}
+  .who{font-size:13px;color:var(--muted);flex:none;text-align:right;white-space:nowrap;}
+  .progress-wrap{margin-top:8px;}
+  .progress-label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px;}
+  .progress{height:16px;background:var(--bg);border-radius:999px;overflow:hidden;box-shadow:var(--shadow-in);}
+  .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--primary),var(--accent));width:0;transition:width .4s;border-radius:999px;}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .tile{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 14px;text-align:center;font-weight:700;font-size:17px;cursor:pointer;transition:box-shadow .12s,transform .08s;color:var(--ink);}
+  .tile:active{box-shadow:var(--shadow-in);transform:scale(.99);}
+  .tile small{display:block;color:var(--muted);font-weight:500;font-size:12px;margin-top:4px;}
+  .tile .emoji{font-size:34px;display:block;margin-bottom:6px;}
+
+  .hint{background:var(--bg);border:none;border-radius:14px;padding:12px 14px;font-size:14px;color:var(--muted);margin-bottom:14px;box-shadow:var(--shadow-in);}
+  .hint b{color:var(--ink);}
+
+  /* flashcard */
+  .flash-stage{perspective:1200px;margin:10px 0 16px;}
+  .flash{position:relative;width:100%;height:60vh;max-height:460px;transition:transform .5s;transform-style:preserve-3d;}
+  .flash.flip{transform:rotateY(180deg);}
+  .face{position:absolute;inset:0;backface-visibility:hidden;border-radius:22px;background:var(--card);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center;}
+  .face.front{font-size:38px;font-weight:800;color:var(--primary);}
+  .face.back{transform:rotateY(180deg);justify-content:flex-start;overflow:auto;}
+  .face.back img{width:100%;max-height:48%;object-fit:contain;border-radius:12px;background:var(--line);margin-bottom:12px;}
+  .face.back .term{font-size:22px;font-weight:800;margin-bottom:6px;}
+  .face.back .desc{font-size:17px;line-height:1.55;}
+
+  /* matching (Easy) */
+  .match-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px;}
+  .mcard{aspect-ratio:3/4;border-radius:12px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;padding:6px;text-align:center;font-weight:700;font-size:12px;position:relative;overflow:hidden;cursor:pointer;transition:transform .12s;}
+  .mcard:active{transform:scale(.96);}
+  .mcard .cface{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:5px;}
+  .mcard.down .cface{opacity:0;}
+  .mcard.down::after{content:"?";font-size:26px;color:#fff;}
+  .mcard.up{background:var(--card);color:var(--ink);border:none;box-shadow:var(--shadow-sm);}
+  .mcard.sel{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 3px var(--accent),var(--shadow-in);transform:scale(.97);}
+  .mcard.matched{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);box-shadow:var(--shadow-sm);}
+  .mcard img{width:100%;height:52%;object-fit:contain;margin-bottom:3px;}
+  .mcard .mdesc{font-size:10px;line-height:1.2;overflow:hidden;}
+
+  /* line matching (Normal) */
+  .line-stage{position:relative;margin-top:10px;}
+  .line-stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;}
+  .cols{display:flex;justify-content:space-between;gap:40px;position:relative;z-index:2;}
+  .col{display:flex;flex-direction:column;gap:12px;flex:1;}
+  .node{background:var(--card);border:2px solid transparent;border-radius:12px;padding:10px;min-height:60px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;font-weight:600;position:relative;user-select:none;box-shadow:var(--shadow-sm);}
+  .node.term-node{border-color:var(--primary);}
+  .node.sel{border-color:var(--accent);background:#fff7db;}
+  .node.done{border-color:var(--good);background:#e9fbf1;}
+  .dot{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--primary);top:50%;transform:translateY(-50%);}
+  .col.left .dot{right:-8px;}
+  .col.right .dot{left:-8px;}
+  .node.done .dot{background:var(--good);}
+
+  /* hard game */
+  .hard-stage{position:relative;height:64vh;max-height:520px;background:linear-gradient(#bfe3ff,#eaf5ff 60%);border-radius:16px;overflow:hidden;margin-top:8px;border:2px solid #cfe4ff;}
+  .hard-clue{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:74%;max-width:250px;background:#fff;border-radius:14px;box-shadow:var(--shadow);padding:8px;text-align:center;z-index:6;border:2px solid var(--primary);}
+  .hard-clue img{width:100%;height:66px;object-fit:contain;background:var(--line);border-radius:8px;}
+  .hard-clue .cluedesc{font-size:12px;line-height:1.3;margin-top:5px;font-weight:600;}
+  .fword{position:absolute;transform:translateX(-50%);background:#fff;border:2px solid var(--primary);color:var(--ink);border-radius:10px;padding:5px 10px;font-size:14px;font-weight:800;white-space:nowrap;box-shadow:var(--shadow);z-index:4;}
+  .fword.hit{background:var(--accent);border-color:var(--accent);color:#5a4300;animation:pop .4s;}
+  .chosung{position:absolute;top:46%;left:50%;transform:translate(-50%,-50%);background:#ffde59;color:#5a4300;font-weight:800;font-size:24px;letter-spacing:6px;padding:6px 18px;border-radius:12px;z-index:7;box-shadow:var(--shadow);}
+  .hard-start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb, var(--bg) 55%, transparent);z-index:10;}
+  .hard-start button{min-height:66px;padding:0 44px;font-size:28px;font-weight:800;border-radius:50px;background:var(--good);color:#fff;box-shadow:var(--shadow);display:flex;align-items:center;gap:10px;animation:pop .5s;}
+  .hard-start button:active{transform:scale(.96);}
+  .water{position:absolute;bottom:0;left:0;right:0;height:30px;background:linear-gradient(#3f97f5,#2f7fe0);z-index:5;overflow:hidden;}
+  .water::before,.water::after{content:"";position:absolute;top:-9px;left:-25%;width:160%;height:18px;background:radial-gradient(ellipse 20px 18px at 20px 18px,#9ad6ff 60%,transparent 62%) repeat-x;background-size:40px 18px;animation:wave 3s linear infinite;}
+  .water::after{top:-5px;opacity:.45;background-size:56px 18px;animation-duration:4.5s;animation-direction:reverse;}
+  @keyframes wave{from{transform:translateX(0);}to{transform:translateX(40px);}}
+  .building{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);width:70px;display:flex;flex-direction:column;z-index:4;}
+  .floor{height:11px;background:#8a6a4a;border:1px solid #6d5238;border-top:none;transition:opacity .35s,transform .35s;}
+  .floor:nth-child(odd){background:#a07d57;}
+  .floor.gone{opacity:0;transform:translateY(-24px) rotate(-10deg);}
+  .hard-input{display:flex;gap:8px;margin-top:10px;}
+  .hard-input input{flex:1;}
+
+  table{width:100%;border-collapse:collapse;font-size:14px;}
+  th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;}
+  th{color:var(--muted);font-size:12px;}
+  td.rank{font-weight:800;color:var(--primary);width:36px;}
+  .bar-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:14px;}
+  .bar-row .name{width:78px;flex:none;font-weight:700;}
+  .bar-track{flex:1;background:var(--bg);border-radius:8px;height:22px;overflow:hidden;box-shadow:var(--shadow-in);}
+  .bar-track > i{display:block;height:100%;background:linear-gradient(90deg,var(--bad),#ff8a5a);}
+  .bar-row .cnt{width:34px;text-align:right;color:var(--muted);}
+
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:700;z-index:99;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(-6px);}
+
+  .flash-good{animation:pop .4s;}
+  @keyframes pop{0%{transform:scale(1);}40%{transform:scale(1.08);}100%{transform:scale(1);}}
+  .shake{animation:sh .4s;}
+  @keyframes sh{0%,100%{transform:translateX(0);}25%{transform:translateX(-8px);}75%{transform:translateX(8px);}}
+
+  .list-item{display:flex;align-items:center;gap:10px;padding:12px;background:var(--card);border-radius:14px;margin-bottom:10px;box-shadow:var(--shadow-sm);}
+  .list-item .n{font-weight:800;color:var(--bad);width:26px;text-align:center;}
+  .badge{background:var(--bg);color:var(--bad);border-radius:999px;padding:3px 12px;font-size:12px;font-weight:700;margin-left:auto;box-shadow:var(--shadow-in);}
+
+  .fab{position:fixed;right:calc(50% - 260px + 14px);bottom:20px;z-index:30;}
+  @media(max-width:540px){.fab{right:14px;}}
+  .fab button{width:60px;height:60px;border-radius:50%;background:var(--card);color:var(--accent);font-size:26px;box-shadow:var(--shadow);}
+  .fab button:active{box-shadow:var(--shadow-in);}
+
+  /* chatbot */
+  .chat-log{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;min-height:40vh;}
+  .msg{max-width:82%;padding:10px 14px;border-radius:16px;font-size:15px;line-height:1.5;white-space:pre-wrap;}
+  .msg.me{align-self:flex-end;background:var(--primary);color:#fff;border-bottom-right-radius:4px;}
+  .msg.ai{align-self:flex-start;background:var(--card);box-shadow:var(--shadow-sm);border-bottom-left-radius:4px;}
+  .modal-bg{position:fixed;inset:0;background:rgba(20,30,60,.5);display:flex;align-items:flex-end;justify-content:center;z-index:50;}
+  .modal{background:var(--bg);width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:16px;max-height:86vh;display:flex;flex-direction:column;animation:up .3s;}
+  @keyframes up{from{transform:translateY(40px);}to{transform:none;}}
+
+  /* =====================================================
+     반응형: 모바일(기본) → 태블릿 → 데스크톱
+     작은 화면=1열(핵심 우선), 큰 화면=2~4열 확장
+     ===================================================== */
+  /* 랭킹/대시보드 블록 그리드 (기본은 1열) */
+  .grid-blocks{display:grid;grid-template-columns:1fr;gap:14px;align-items:start;}
+  .grid-blocks .card-box{margin-bottom:0;}
+
+  /* --- 태블릿 (≥700px) --- */
+  @media (min-width:700px){
+    #app{max-width:740px;}
+    .screen{padding:18px 22px 96px;}
+    h1{font-size:30px;} h2{font-size:24px;}
+    .fab{right:calc(50% - 370px + 16px);}
+    .grid-blocks{grid-template-columns:1fr 1fr;}     /* 2열 */
+    /* 로그인/결과 등 가운데 폼은 너무 넓어지지 않게 */
+    .screen.center .card-box{max-width:460px;margin-left:auto;margin-right:auto;}
+    /* 게임·학습 콘텐츠는 조작하기 좋은 폭으로 가운데 정렬 */
+    .flash-stage,.hard-stage,.hard-input,.line-stage{max-width:600px;margin-left:auto;margin-right:auto;}
+    .match-grid{max-width:680px;margin-left:auto;margin-right:auto;}
+    .study-controls{max-width:600px;margin-left:auto;margin-right:auto;}
+  }
+
+  /* --- 데스크톱 (≥1040px) --- */
+  @media (min-width:1040px){
+    #app{max-width:1060px;}
+    .screen{padding:24px 30px 110px;}
+    .fab{right:calc(50% - 530px + 20px);}
+    .grid2{grid-template-columns:repeat(4,1fr);}      /* 홈·관리자 타일 4열 */
+    .grid-blocks{grid-template-columns:repeat(3,1fr);} /* 랭킹·대시보드 3열 */
+    /* 게임/학습 콘텐츠는 넓은 화면에서도 가독 폭 유지 */
+    .match-grid{max-width:720px;}
+    .flash-stage,.hard-stage,.hard-input,.line-stage,.study-controls{max-width:640px;}
+  }
+
+  /* 초대형 화면에서도 데스크톱 레이아웃 유지(중앙 정렬) */
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   과학 용어 플래시카드 학습 웹앱 (단일 파일)
+   ========================================================= */
+
+/* ---------- Upstage API 설정 ---------- */
+/* AI 챗봇은 Vercel 서버리스 함수(/api/chat)를 통해 호출합니다.
+   실제 Upstage API 키는 Vercel 환경변수(UPSTAGE_API_KEY)에 저장되어
+   브라우저(클라이언트)에는 절대 노출되지 않습니다.
+   ※ 로컬(file://)에서 그냥 열면 /api/chat 이 없으므로 자동으로 로컬 폴백이 동작합니다. */
+const CHAT_ENDPOINT = "/api/chat";
+
+/* ---------- 상수 ---------- */
+const TOTAL = 15;
+const ADMIN_PW = "1234";
+const SCIENTISTS = [
+  {name:"세종대왕", desc:"훈민정음 창제, 과학 기술 장려, 측우기·앙부일구 등 과학 기구 개발을 적극 지원"},
+  {name:"장영실", desc:"조선 시대 과학자·기술자, 물시계 자격루, 해시계 앙부일구, 측우기 제작"},
+  {name:"이순지", desc:"조선 초기 천문학자, 칠정산(천문 역법서) 편찬에 참여"},
+  {name:"정약용", desc:"실학자이자 과학·기술 사상가, 거중기 등 과학 기구 소개 및 설계"},
+  {name:"최무선", desc:"고려 말 화약·화포 개발에 기여한 기술자"},
+  {name:"이휘소", desc:"입자물리학자, 쿼크 이론 등 현대 물리학 발전에 공헌"},
+  {name:"이태규", desc:"화학자, 한국 화학 연구와 과학 교육에 기여"},
+  {name:"갈릴레이", desc:"망원경으로 천체 관측, 지동설을 지지한 과학자"},
+  {name:"뉴턴", desc:"만유인력 법칙, 운동 법칙을 세운 고전역학의 기초를 만든 과학자"},
+  {name:"아인슈타인", desc:"특수·일반 상대성이론을 제안한 물리학자"},
+  {name:"퀴리 부부", desc:"방사능 연구, 라듐·폴로늄 발견 (마리 퀴리, 피에르 퀴리)"},
+  {name:"파스퇴르", desc:"미생물학의 아버지, 백신·저온살균법 연구"},
+  {name:"멘델", desc:"유전의 법칙(우성·열성)을 발견한 수도사이자 생물학자"},
+  {name:"다윈", desc:"진화론(자연 선택설)을 제시한 생물학자"},
+  {name:"볼타", desc:"전지를 발명한 이탈리아 물리학자"},
+  {name:"오옴", desc:"전기 회로의 옴의 법칙을 발견한 물리학자"},
+  {name:"암페어", desc:"전류와 자기 현상을 연구해 전자기학의 기초를 세운 물리학자"},
+  {name:"패러데이", desc:"전자기 유도 발견, 전기·자기 연구의 핵심 인물"},
+  {name:"맥스웰", desc:"전자기파 이론을 수식으로 정리한 물리학자"},
+  {name:"도플러", desc:"도플러 효과(구급차 사이렌 높이 변화 등)를 설명한 물리학자"},
+  {name:"라부아지에", desc:"연소 이론, 질량 보존 법칙을 정립한 근대 화학의 아버지"},
+  {name:"멘델레예프", desc:"원소 주기율표를 만든 러시아 화학자"},
+  {name:"톰슨", desc:"전자를 발견한 영국 물리학자"},
+  {name:"러더퍼드", desc:"원자의 구조(원자핵 중심 모형)를 제안한 물리학자"},
+  {name:"보어", desc:"보어의 원자 모형을 제시한 덴마크 물리학자"},
+  {name:"슈뢰딩거", desc:"양자역학의 파동 방정식을 세운 물리학자"},
+  {name:"하버", desc:"암모니아 합성법(하버-보슈법)을 개발한 화학자"},
+  {name:"왓슨 & 크릭", desc:"DNA 이중나선 구조를 밝힌 과학자들"},
+  {name:"플레밍", desc:"페니실린(항생제)을 발견한 의학자"},
+  {name:"호킹", desc:"블랙홀과 우주론 연구로 유명한 이론물리학자"}
+];
+
+/* 기본 15개 데이터 — "생물의 구성과 다양성" 단원 (구글 시트에서 등록됨) */
+const DEFAULT_TERMS = [
+  {term:"세포", desc:"생명활동이 일어나는 가장 작은 기본 단위", img:"https://i.postimg.cc/8Pdp72rv/hwamyeon-kaebcheo-2026-07-12-170828.jpg"},
+  {term:"핵", desc:"생물의 모양, 특성 등을 결정하는 유전물질이 들어 있어 생명활동을 조절하는 곳 (A)", img:"https://i.postimg.cc/nLWp8ZN5/hwamyeon-kaebcheo-2026-07-12-171323.jpg"},
+  {term:"세포막", desc:"세포 안팎으로 물질의 출입을 조절하는 얇은 막 (E)", img:"https://i.postimg.cc/nLWp8ZN5/hwamyeon-kaebcheo-2026-07-12-171323.jpg"},
+  {term:"엽록체", desc:"식물 세포에만 있으며, 빛을 이용하여 양분을 만드는(광합성) 초록색 알갱이 모양의 구조 (B)", img:"https://i.postimg.cc/nLWp8ZN5/hwamyeon-kaebcheo-2026-07-12-171323.jpg"},
+  {term:"마이토콘드리아", desc:"영양소를 분해하여 생명활동을 하는 데 필요한 에너지를 생산하는 곳 (C)", img:"https://i.postimg.cc/nLWp8ZN5/hwamyeon-kaebcheo-2026-07-12-171323.jpg"},
+  {term:"조직", desc:"생물의 구성 단계중 세포 다음 구성 단계로 모양과 기능이 비슷한 세포들의 모임", img:"https://i.postimg.cc/G3GrfWKz/hwamyeon-kaebcheo-2026-07-12-171925.jpg"},
+  {term:"기관", desc:"생물의 구성 단계중 조직 다음 구성 단계로 여러 조직이 모여 일정한 형태를 이루고 특정 기능을 수행하는 것", img:"https://i.postimg.cc/VNJPWp50/hwamyeon-kaebcheo-2026-07-17-070147.jpg"},
+  {term:"기관계", desc:"동물에서 서로 관련된 기능을 수행하는 기관들의 모임", img:"https://i.postimg.cc/gkMcWfX8/gigwangye.jpg"},
+  {term:"조직계", desc:"식물에서 여러 조직이 모여 일정한 기능을 수행하는 단계", img:"https://i.postimg.cc/0jnkr4tx/jojiggye.jpg"},
+  {term:"개체", desc:"여러 기관이나 기관계가 모여 이루어진 하나의 독립된 생물", img:"https://i.postimg.cc/7hwPH4n0/gaeche.jpg"},
+  {term:"생물다양성", desc:"어떤 지역에 사는 생물의 다양한 정도", img:"https://i.postimg.cc/52RtwZfC/saengmuldayangseong.jpg"},
+  {term:"변이", desc:"같은 종류의 생물 사이에서 색깔이나 형태가 서로 조금씩 다르게 나타나는 것", img:"https://i.postimg.cc/Dy7mFrC8/byeon-i.jpg"},
+  {term:"분류", desc:"생물 고유의 특징 등 일정한 기준에 따라 생물을 무리 지어 나누는 것", img:"https://i.postimg.cc/k48DMf3C/jong.jpg"},
+  {term:"종", desc:"생물 분류의 가장 기본 단위로, 자연 상태에서 짝짓기하여 생식 능력이 있는 자손을 낳을 수 있는 생물 무리", img:"https://i.postimg.cc/k48DMf3C/jong.jpg"},
+  {term:"원핵생물계", desc:"핵막이 없어 핵이 뚜렷하게 구분되지 않는 세포로 이루어진 생물 무리", img:"https://i.postimg.cc/MpPn9nmH/wonhaegsaengmulgye.jpg"}
+];
+
+/* ---------- 저장소 ---------- */
+const DB = {
+  get(k,d){ try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;} },
+  set(k,v){ try{localStorage.setItem(k,JSON.stringify(v));}catch(e){} }
+};
+function loadTerms(){ return DB.get("sf_terms", DEFAULT_TERMS); }
+function saveTerms(t){ DB.set("sf_terms", t); }
+function loadRanks(){ return DB.get("sf_ranks", {}); } // {gameKey:[{name,sid,score,ts}]}
+function saveRanks(r){ DB.set("sf_ranks", r); }
+function loadWrong(){ return DB.get("sf_wrong", {}); } // {term:count}
+function saveWrong(w){ DB.set("sf_wrong", w); }
+function loadStudied(){ return DB.get("sf_studied_"+(state.user?state.user.sid:"x"), []); }
+function saveStudied(a){ DB.set("sf_studied_"+(state.user?state.user.sid:"x"), a); }
+
+/* ---------- 전역 상태 ---------- */
+const state = {
+  screen:"login",
+  user: DB.get("sf_user", null), // {sid,name}
+  terms: loadTerms(),
+  studied: [], // 학습/통과한 용어 index 집합
+  myWrong: [], // 이번 세션 학생 오답
+};
+
+const GAMES = {
+  easy1:{label:"Easy I", type:"match", set:0},
+  easy2:{label:"Easy II", type:"match", set:1},
+  normal1:{label:"Normal I", type:"line", set:0},
+  normal2:{label:"Normal II", type:"line", set:1},
+  normal3:{label:"Normal III", type:"line", set:2},
+  hard:{label:"Hard", type:"hard"}
+};
+
+/* ---------- 유틸 ---------- */
+const $ = (s,el=document)=>el.querySelector(s);
+const app = $("#app");
+
+/* 전원(ON) 심볼 SVG — 'ON'의 O 자리에 들어가는 아이콘 */
+function powerSVG(size){
+  const id="pg"+Math.random().toString(36).slice(2,8);
+  return `<svg viewBox="0 0 100 100" width="${size}" height="${size}" style="vertical-align:middle;display:inline-block" role="img" aria-label="ON">
+    <defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="18" y1="12" x2="82" y2="88">
+      <stop offset="0" stop-color="#a6ff2e"/><stop offset=".5" stop-color="#5ed80f"/><stop offset="1" stop-color="#22b60c"/>
+    </linearGradient></defs>
+    <path d="M68 32 A30 30 0 1 1 32 32" fill="none" stroke="url(#${id})" stroke-width="12" stroke-linecap="round"/>
+    <line x1="50" y1="14" x2="50" y2="52" stroke="url(#${id})" stroke-width="12" stroke-linecap="round"/>
+  </svg>`;
+}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show"),1600);}
+
+/* 초성 추출 */
+const CHO=["ㄱ","ㄲ","ㄴ","ㄷ","ㄸ","ㄹ","ㅁ","ㅂ","ㅃ","ㅅ","ㅆ","ㅇ","ㅈ","ㅉ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ"];
+function chosung(str){
+  let out="";
+  for(const ch of str){
+    const code=ch.charCodeAt(0)-0xAC00;
+    if(code>=0 && code<=11171){ out+=CHO[Math.floor(code/588)]; }
+    else if(ch.trim()==="") out+=" "; else out+=ch;
+  }
+  return out;
+}
+
+/* 오답 기록 */
+function recordWrong(term){
+  const w=loadWrong(); w[term]=(w[term]||0)+1; saveWrong(w);
+  if(!state.myWrong.includes(term)) state.myWrong.push(term);
+}
+/* 랭킹 저장 */
+function recordScore(gameKey,score){
+  const r=loadRanks(); if(!r[gameKey]) r[gameKey]=[];
+  r[gameKey].push({name:state.user.name,sid:state.user.sid,score,ts:Date.now()});
+  r[gameKey].sort((a,b)=>b.score-a.score);
+  r[gameKey]=r[gameKey].slice(0,50);
+  saveRanks(r);
+}
+/* 학습 진행 표시 */
+function markStudied(idx){
+  if(!state.studied.includes(idx)){ state.studied.push(idx); saveStudied(state.studied); renderProgress(); }
+}
+
+/* ---------- CSV 파싱 ---------- */
+function parseCSV(text){
+  const rows=[]; let cur=[],field="",q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){field+='"';i++;} else q=false; }
+      else field+=c;
+    } else {
+      if(c==='"') q=true;
+      else if(c===","){cur.push(field);field="";}
+      else if(c==="\n"){cur.push(field);rows.push(cur);cur=[];field="";}
+      else if(c==="\r"){}
+      else field+=c;
+    }
+  }
+  if(field.length||cur.length){cur.push(field);rows.push(cur);}
+  return rows.filter(r=>r.some(x=>x.trim()!==""));
+}
+function rowsToTerms(rows){
+  if(!rows.length) return [];
+  // 헤더 이름으로 열 위치 자동 인식 (용어/단어, 설명, 이미지 순서가 달라도 됨)
+  const head=rows[0].map(h=>(h||"").trim());
+  const find=(...keys)=>{
+    for(let i=0;i<head.length;i++){ if(keys.some(k=>head[i].includes(k))) return i; }
+    return -1;
+  };
+  let ti=find("용어","단어","term"), di=find("설명","뜻","desc"), ii=find("이미지","그림","사진","img");
+  // 헤더를 못 찾으면 기본 순서(용어,설명,이미지)로 처리
+  if(ti<0&&di<0&&ii<0){ ti=0; di=1; ii=2; }
+  if(ti<0) ti=0;
+  return rows.slice(1)
+    .map(r=>({term:(r[ti]||"").trim(), desc:(di>=0?(r[di]||""):"").trim(), img:(ii>=0?(r[ii]||""):"").trim()}))
+    .filter(t=>t.term);
+}
+
+/* =========================================================
+   화면 라우팅
+   ========================================================= */
+function go(screen,data){ state.screen=screen; state.screenData=data||{}; render(); window.scrollTo(0,0); }
+function goHome(){ go(state.user ? "home" : "login"); }
+
+/* ===== 테마(라이트/다크) ===== */
+function effectiveTheme(){
+  const saved=DB.get("sf_theme","auto");
+  if(saved==="light"||saved==="dark") return saved;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function applyTheme(){
+  const saved=DB.get("sf_theme","auto");
+  if(saved==="light"||saved==="dark") document.documentElement.setAttribute("data-theme",saved);
+  else document.documentElement.removeAttribute("data-theme");
+}
+function toggleTheme(){
+  const next = effectiveTheme()==="dark" ? "light" : "dark";
+  DB.set("sf_theme", next);
+  applyTheme();
+  render(); // 버튼 아이콘 갱신
+}
+function themeBtn(){
+  const dark = effectiveTheme()==="dark";
+  return `<button class="back" onclick="toggleTheme()" title="테마 전환">${dark?"☀️":"🌙"}</button>`;
+}
+
+function render(){
+  if(!state.user && state.screen!=="login" && !state.screen.startsWith("admin")){ state.screen="login"; }
+  const r = ROUTES[state.screen] || ROUTES.login;
+  app.innerHTML = r();
+  if(state._after){const f=state._after;state._after=null;f();}
+}
+
+/* 공통 상단바(진행바 포함) */
+function topbar(title, backTo){
+  const pct = Math.round(state.studied.length/TOTAL*100);
+  return `
+  <div class="topbar">
+    <div class="topbar-inner">
+      ${backTo?`<button class="back" onclick="go('${backTo}')">‹</button>`:""}
+      <strong style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(title)}</strong>
+      ${state.user?`<span class="who">${esc(state.user.name)}</span>`:""}
+      ${themeBtn()}
+      ${state.screen!=="home"?`<button class="back" onclick="goHome()" title="홈으로">🏠</button>`:""}
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-label"><span>학습 진행</span><span>${state.studied.length} / ${TOTAL}</span></div>
+      <div class="progress"><i style="width:${pct}%"></i></div>
+    </div>
+  </div>`;
+}
+function renderProgress(){
+  // 진행바만 갱신 (게임 중 재렌더 방지)
+  const bar=$(".progress > i"); if(bar) bar.style.width=Math.round(state.studied.length/TOTAL*100)+"%";
+  const lab=$(".progress-label span:last-child"); if(lab) lab.textContent=state.studied.length+" / "+TOTAL;
+}
+
+/* =========================================================
+   ROUTES
+   ========================================================= */
+const ROUTES = {};
+
+/* ---- 로그인 ---- */
+ROUTES.login = ()=>{
+  const opts = SCIENTISTS.map(s=>`<option value="${esc(s.name)}" title="${esc(s.desc)}">${esc(s.name)}</option>`).join("");
+  return `
+  <div class="screen center">
+    <div style="margin:26px 0 2px">${powerSVG(88)}</div>
+    <h1 style="display:flex;align-items:center;justify-content:center;gap:2px;font-size:34px;letter-spacing:.5px">Flashing&nbsp;${powerSVG(32)}N</h1>
+    <p class="muted" style="margin-top:2px">플래시카드 게임 · 학번과 부캐를 정해 로그인하세요</p>
+    <div class="card-box" style="text-align:left;margin-top:20px">
+      <label>학번 (숫자)</label>
+      <input id="in-sid" type="number" inputmode="numeric" placeholder="예: 10315" />
+      <label>부캐(과학자)</label>
+      <select id="in-name" onchange="showSciDesc()"><option value="">— 선택하세요 —</option>${opts}</select>
+      <div id="sci-desc" style="margin-top:8px;min-height:18px;font-size:13px;line-height:1.45;color:var(--primary);font-weight:600"></div>
+      <button class="btn wide" style="margin-top:14px" onclick="doLogin()">시작하기 🚀</button>
+    </div>
+    <button class="btn ghost" onclick="go('adminLogin')">🔒 관리자 모드</button>
+    <button class="btn ghost" onclick="toggleTheme()">${effectiveTheme()==="dark"?"☀️ 라이트 모드":"🌙 다크 모드"}</button>
+  </div>`;
+};
+function doLogin(){
+  const sid=$("#in-sid").value.trim();
+  const name=$("#in-name").value;
+  if(!/^\d+$/.test(sid)){ toast("학번을 숫자로 입력하세요"); return; }
+  if(!name){ toast("부캐를 선택하세요"); return; }
+  state.user={sid,name};
+  DB.set("sf_user",state.user);
+  state.studied=loadStudied();
+  state.myWrong=[];
+  go("home");
+}
+function showSciDesc(){
+  const sel=$("#in-name"), box=$("#sci-desc"); if(!sel||!box) return;
+  const s=SCIENTISTS.find(x=>x.name===sel.value);
+  box.textContent = s ? "💡 "+s.desc : "";
+}
+
+/* ---- 홈 ---- */
+ROUTES.home = ()=>{
+  return topbar("메인","")+`
+  <div class="screen">
+    <div class="hint">👋 ${esc(state.user.name)}님 환영해요! 먼저 <b>플래시카드</b>로 용어를 익힌 뒤 게임에 도전해요.</div>
+    <div class="grid2">
+      <div class="tile" onclick="startStudy()"><span class="emoji">📇</span>플래시카드 학습<small>카드로 15개 익히기</small></div>
+      <div class="tile" onclick="go('games')"><span class="emoji">🎮</span>게임하기<small>3단계 도전</small></div>
+      <div class="tile" onclick="go('myWrong')"><span class="emoji">📝</span>내 오답노트<small>틀린 용어 확인</small></div>
+      <div class="tile" onclick="go('ranking')"><span class="emoji">🏆</span>랭킹<small>Top 5</small></div>
+    </div>
+    <button class="btn sec wide" style="margin-top:16px" onclick="go('adminLogin')">🔒 관리자 모드</button>
+    <button class="btn ghost" onclick="logout()">다른 계정으로 로그인</button>
+  </div>
+  <div class="fab"><button onclick="openChat()" title="AI에게 질문">💬</button></div>`;
+};
+function logout(){ state.user=null; DB.set("sf_user",null); go("login"); }
+
+/* =========================================================
+   플래시카드 학습
+   ========================================================= */
+function startStudy(){ state.cardIdx=0; state.flip=false; go("study"); }
+ROUTES.study = ()=>{
+  const t=state.terms[state.cardIdx];
+  return topbar("플래시카드 학습","home")+`
+  <div class="screen">
+    <div class="hint">카드를 <b>탭</b>하면 뒤집혀요. ‹ › 버튼이나 좌우 스와이프로 넘겨요. (${state.cardIdx+1}/${state.terms.length})</div>
+    <div class="flash-stage">
+      <div class="flash ${state.flip?"flip":""}" id="flash" onclick="flipCard()">
+        <div class="face front">${esc(t.term)}</div>
+        <div class="face back">
+          ${t.img?`<img src="${esc(t.img)}" alt="" onerror="this.style.display='none'">`:""}
+          <div class="term">${esc(t.term)}</div>
+          <div class="desc">${esc(t.desc)}</div>
+        </div>
+      </div>
+    </div>
+    <div class="row study-controls">
+      <button class="btn sec" onclick="prevCard()">‹ 이전</button>
+      <button class="btn" onclick="nextCard()">다음 ›</button>
+    </div>
+  </div>`;
+};
+function flipCard(){ state.flip=!state.flip; const f=$("#flash"); if(f) f.classList.toggle("flip",state.flip); if(state.flip) markStudied(state.cardIdx); }
+function nextCard(){ markStudied(state.cardIdx); state.cardIdx=(state.cardIdx+1)%state.terms.length; state.flip=false; render(); }
+function prevCard(){ state.cardIdx=(state.cardIdx-1+state.terms.length)%state.terms.length; state.flip=false; render(); }
+// 스와이프
+let touchX=null;
+document.addEventListener("touchstart",e=>{ if(state.screen==="study") touchX=e.touches[0].clientX; },{passive:true});
+document.addEventListener("touchend",e=>{
+  if(state.screen==="study"&&touchX!=null){
+    const dx=e.changedTouches[0].clientX-touchX;
+    if(dx<-45) nextCard(); else if(dx>45) prevCard();
+    touchX=null;
+  }
+});
+
+/* =========================================================
+   게임 선택
+   ========================================================= */
+ROUTES.games = ()=>{
+  return topbar("게임 선택","home")+`
+  <div class="screen">
+    <div class="hint">난이도를 골라 도전해요! 틀린 용어는 자동으로 오답노트에 기록돼요.</div>
+    <h3>🟢 Easy — 카드 짝맞추기</h3>
+    <div class="row" style="margin-bottom:14px">
+      <button class="btn accent" onclick="startMatch('easy1')">Easy I</button>
+      <button class="btn accent" onclick="startMatch('easy2')">Easy II</button>
+    </div>
+    <h3>🟡 Normal — 선 잇기</h3>
+    <div class="row" style="margin-bottom:14px">
+      <button class="btn accent" onclick="startLine('normal1')">Normal I</button>
+      <button class="btn accent" onclick="startLine('normal2')">Normal II</button>
+      <button class="btn accent" onclick="startLine('normal3')">Normal III</button>
+    </div>
+    <h3>🔴 Hard — 낙하 단어 타이핑</h3>
+    <button class="btn" style="color:var(--bad)" onclick="startHard()">Hard 시작 🏢</button>
+  </div>`;
+};
+
+/* =========================================================
+   Easy — 매칭 게임 (4x2, 8장 = 용어4 + 설명4)
+   ========================================================= */
+function startMatch(gameKey){
+  const set=GAMES[gameKey].set; // 0: 0~3, 1: 4~7
+  const idxs=[];
+  for(let i=0;i<4;i++){ idxs.push((set*4+i)%state.terms.length); }
+  state.match={gameKey, idxs, first:null, matched:0, wrongCount:0, lock:false};
+  // 카드 8장: 각 용어에 대해 term/desc 두 장
+  let cards=[];
+  idxs.forEach(idx=>{
+    cards.push({idx,kind:"term"});
+    cards.push({idx,kind:"desc"});
+  });
+  state.match.cards=shuffle(cards).map((c,i)=>({...c,pos:i,state:"up"})); // 모든 카드 앞면으로 시작
+  go("match");
+}
+ROUTES.match = ()=>{
+  const m=state.match; const t=state.terms;
+  const cells=m.cards.map((c,i)=>{
+    const term=t[c.idx];
+    const inner = c.kind==="term"
+      ? `<div class="cface">${esc(term.term)}</div>`
+      : `<div class="cface">${term.img?`<img src="${esc(term.img)}" onerror="this.style.display='none'">`:""}<div class="mdesc">${esc(term.desc)}</div></div>`;
+    return `<div class="mcard ${c.state}" data-i="${i}" onclick="flipMatch(${i})">${inner}</div>`;
+  }).join("");
+  return topbar(GAMES[m.gameKey].label+" — 짝맞추기","games")+`
+  <div class="screen">
+    <div class="hint">모든 카드가 보여요! <b>용어</b> 카드와 짝이 되는 <b>설명</b> 카드를 골라 짝지어요. 맞으면 노란색! (${m.matched}/4)</div>
+    <div class="match-grid">${cells}</div>
+  </div>`;
+};
+function flipMatch(i){
+  const m=state.match; if(m.lock) return;
+  const c=m.cards[i];
+  if(c.state==="matched") return;           // 이미 맞춘 카드
+  if(m.first===i){                          // 같은 카드 다시 누르면 선택 해제
+    c.state="up"; m.first=null; updateMatchCard(i); return;
+  }
+  if(m.first==null){                        // 첫 번째 선택
+    c.state="sel"; m.first=i; updateMatchCard(i); return;
+  }
+  // 두 번째 선택
+  const a=m.cards[m.first], b=c;
+  b.state="sel"; updateMatchCard(i);
+  if(a.idx===b.idx && a.kind!==b.kind){
+    // 정답
+    a.state="matched"; b.state="matched";
+    updateMatchCard(m.first); updateMatchCard(i);
+    m.matched++; m.first=null;
+    markStudied(a.idx);
+    toast("짝 맞췄어요! ✨");
+    if(m.matched===4){ finishMatch(); }
+  } else {
+    // 오답 → 다시 앞면(up)으로 되돌림
+    m.lock=true; m.wrongCount++;
+    recordWrong(state.terms[a.idx].term);
+    if(a.idx!==b.idx) recordWrong(state.terms[b.idx].term);
+    const ea=$(`.mcard[data-i="${m.first}"]`), eb=$(`.mcard[data-i="${i}"]`);
+    if(ea)ea.classList.add("shake"); if(eb)eb.classList.add("shake");
+    const f=m.first;
+    setTimeout(()=>{
+      a.state="up"; b.state="up"; updateMatchCard(f); updateMatchCard(i);
+      m.first=null; m.lock=false;
+    },800);
+  }
+}
+function updateMatchCard(i){
+  const el=$(`.mcard[data-i="${i}"]`); if(!el) return;
+  el.classList.remove("down","up","sel","matched","shake");
+  el.classList.add(state.match.cards[i].state);
+}
+function finishMatch(){
+  const m=state.match;
+  const score=Math.max(0, 100 - m.wrongCount*10);
+  recordScore(m.gameKey,score);
+  setTimeout(()=>go("result",{game:m.gameKey,score,wrong:m.wrongCount}),700);
+}
+
+/* =========================================================
+   Normal — 선 잇기 (용어5 ↔ 설명5)
+   ========================================================= */
+function startLine(gameKey){
+  const set=GAMES[gameKey].set; // 0:0-4,1:5-9,2:10-14
+  const idxs=[];
+  for(let i=0;i<5;i++){ idxs.push((set*5+i)%state.terms.length); }
+  state.line={gameKey, idxs, left:shuffle(idxs), right:shuffle(idxs), sel:null, done:[], wrong:0, links:[]};
+  go("line");
+}
+ROUTES.line = ()=>{
+  const L=state.line; const t=state.terms;
+  const left=L.left.map(idx=>`<div class="node term-node" data-side="L" data-idx="${idx}" onclick="pickLine('L',${idx},event)">${esc(t[idx].term)}<span class="dot"></span></div>`).join("");
+  const right=L.right.map(idx=>`<div class="node" data-side="R" data-idx="${idx}" onclick="pickLine('R',${idx},event)"><div style="font-size:12px">${esc(t[idx].desc)}</div><span class="dot"></span></div>`).join("");
+  return topbar(GAMES[L.gameKey].label+" — 선 잇기","games")+`
+  <div class="screen">
+    <div class="hint">왼쪽 <b>용어</b>를 누르고 오른쪽 <b>설명</b>을 눌러 연결해요. 맞으면 초록 고정! (${L.done.length}/5)</div>
+    <div class="line-stage" id="lineStage">
+      <svg id="lineSvg"></svg>
+      <div class="cols">
+        <div class="col left">${left}</div>
+        <div class="col right">${right}</div>
+      </div>
+    </div>
+  </div>`;
+};
+function pickLine(side,idx,ev){
+  const L=state.line;
+  if(L.done.includes(idx) && side==="L") return;
+  if(side==="L"){
+    L.sel=idx;
+    document.querySelectorAll('.node[data-side="L"]').forEach(n=>n.classList.toggle("sel", +n.dataset.idx===idx && !L.done.includes(idx)));
+    return;
+  }
+  // 오른쪽 클릭
+  if(L.sel==null){ toast("먼저 왼쪽 용어를 골라요"); return; }
+  const leftIdx=L.sel;
+  if(idx===leftIdx){
+    // 정답
+    L.done.push(idx); L.links.push([leftIdx,idx]); L.sel=null;
+    document.querySelectorAll('.node').forEach(n=>{ if(+n.dataset.idx===idx){ n.classList.remove("sel"); n.classList.add("done"); } });
+    markStudied(idx);
+    drawLines();
+    toast("연결 성공! ✅");
+    if(L.done.length===5) finishLine();
+  } else {
+    // 오답
+    L.wrong++;
+    recordWrong(state.terms[leftIdx].term);
+    const rn=document.querySelector(`.node[data-side="R"][data-idx="${idx}"]`);
+    if(rn){ rn.classList.add("shake"); setTimeout(()=>rn.classList.remove("shake"),400); }
+    document.querySelectorAll('.node[data-side="L"]').forEach(n=>n.classList.remove("sel"));
+    L.sel=null;
+    toast("틀렸어요 ❌ 다시 해봐요");
+  }
+}
+function drawLines(){
+  const svg=$("#lineSvg"), stage=$("#lineStage"); if(!svg||!stage) return;
+  const sr=stage.getBoundingClientRect();
+  svg.innerHTML="";
+  state.line.links.forEach(([l,r])=>{
+    const ln=stage.querySelector(`.node[data-side="L"][data-idx="${l}"] .dot`);
+    const rn=stage.querySelector(`.node[data-side="R"][data-idx="${r}"] .dot`);
+    if(!ln||!rn) return;
+    const a=ln.getBoundingClientRect(), b=rn.getBoundingClientRect();
+    const x1=a.left+a.width/2-sr.left, y1=a.top+a.height/2-sr.top;
+    const x2=b.left+b.width/2-sr.left, y2=b.top+b.height/2-sr.top;
+    svg.insertAdjacentHTML("beforeend",`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2fbf71" stroke-width="4" stroke-linecap="round"/>`);
+  });
+}
+function finishLine(){
+  const L=state.line;
+  const score=Math.max(0,100-L.wrong*8);
+  recordScore(L.gameKey,score);
+  setTimeout(()=>go("result",{game:L.gameKey,score,wrong:L.wrong}),700);
+}
+
+/* =========================================================
+   Hard — 낙하 단어 타이핑 + 건물 붕괴
+   ========================================================= */
+function startHard(){
+  const order=shuffle(state.terms.map((_,i)=>i));
+  state.hard={order, pos:0, floors:TOTAL, raf:null, target:null, words:[], answered:false, started:false, wrong:0, solved:0, hintTimer:null};
+  go("hard"); // START 버튼을 누르기 전까지는 대기
+}
+function beginHard(){
+  const h=state.hard; if(!h||h.started) return;
+  h.started=true;
+  const ov=$("#hardStart"); if(ov) ov.remove();
+  spawnRound(); loopHard();
+  const inp=$("#hardInput"); if(inp) inp.focus();
+}
+ROUTES.hard = ()=>{
+  const floors=Array.from({length:TOTAL},(_,i)=>`<div class="floor" data-f="${i}"></div>`).join("");
+  return topbar("Hard — 낙하 타이핑","games")+`
+  <div class="screen">
+    <div class="hint">위 <b>설명 박스</b>의 정답 용어를, 떨어지는 단어 5개 중에서 찾아 <b>물에 닿기 전에</b> 타이핑! 놓치면 초성 힌트가 뜨고 건물이 <b>맨 위층부터</b> 한 층씩 무너져요. 🌊🏢</div>
+    <div class="hard-stage" id="hardStage">
+      <div class="hard-clue" id="hardClue"></div>
+      <div class="chosung" id="chosung" style="display:none"></div>
+      <div class="building">${floors}</div>
+      <div class="water"></div>
+      <div class="hard-start" id="hardStart"><button onclick="beginHard()">▶ START</button></div>
+    </div>
+    <div class="hard-input">
+      <input id="hardInput" type="text" autocomplete="off" placeholder="정답 용어를 입력" onkeydown="if(event.key==='Enter')submitHard()"/>
+      <button class="btn sm" onclick="submitHard()">확인</button>
+    </div>
+    <p class="muted center" style="margin-top:8px">남은 층: <b id="floorCnt">${TOTAL}</b> · 맞춘 단어: <b id="solvedCnt">0</b></p>
+  </div>`;
+};
+/* 새 라운드: 정답 1개 + 오답 4개 = 단어 5개를 서로 안 겹치게 랜덤 배치해 낙하 */
+function spawnRound(){
+  const h=state.hard;
+  if(h.pos>=h.order.length){ h.pos=0; h.order=shuffle(h.order); }
+  h.target=h.order[h.pos];
+  const others=state.terms.map((_,i)=>i).filter(i=>i!==h.target);
+  const distract=shuffle(others).slice(0,4);
+  const chosen=shuffle([h.target, ...distract]);
+  const lanes=shuffle([0,1,2,3,4]); // 5개 세로 레인 → 가로로 안 겹치게
+  h.words=chosen.map((idx,k)=>({
+    idx,
+    correct: idx===h.target,
+    x: 12 + lanes[k]*19 + (Math.random()*6-3),  // 레인별 가로 위치(%)
+    y: -60 - k*70 - Math.random()*40,            // 시작 높이 계단식(세로도 안 겹침)
+    speed: 0.32 + Math.random()*0.22,            // 단어별 속도 살짝 다르게(더 느리게)
+    gone:false
+  }));
+  h.answered=false;
+  renderClue();
+  renderWords();
+}
+function renderClue(){
+  const box=$("#hardClue"); if(!box) return;
+  const t=state.terms[state.hard.target];
+  box.innerHTML=`${t.img?`<img src="${esc(t.img)}" onerror="this.style.display='none'">`:""}<div class="cluedesc">${esc(t.desc)}</div>`;
+}
+function clearWords(){ document.querySelectorAll('.fword').forEach(e=>e.remove()); }
+function renderWords(){
+  const stage=$("#hardStage"); if(!stage) return;
+  clearWords();
+  const building=stage.querySelector('.building');
+  const html=state.hard.words.map((w,k)=>
+    `<div class="fword" data-w="${k}" style="left:${w.x}%;top:${w.y}px">${esc(state.terms[w.idx].term)}</div>`
+  ).join("");
+  building.insertAdjacentHTML('beforebegin', html);
+}
+function loopHard(){
+  const h=state.hard; if(state.screen!=="hard"){ return; }
+  const stage=$("#hardStage");
+  if(stage && !h.answered){
+    const water=stage.querySelector('.water');
+    const groundY=stage.clientHeight - (water?water.offsetHeight:30) - 26; // 물 표면 = 바닥선(물에 닿기 전에 입력)
+    for(let k=0;k<h.words.length;k++){
+      const w=h.words[k]; if(w.gone) continue;
+      w.y+=w.speed*1.0;
+      const el=stage.querySelector(`.fword[data-w="${k}"]`);
+      if(el) el.style.top=w.y+"px";
+      if(w.y>=groundY){
+        if(w.correct){ missRound(); break; }      // 정답 단어가 바닥에 닿음 → 실패
+        else { w.gone=true; if(el) el.remove(); }  // 오답 단어는 그냥 사라짐
+      }
+    }
+  }
+  h.raf=requestAnimationFrame(loopHard);
+}
+function missRound(){
+  const h=state.hard; if(h.answered) return;
+  h.answered=true;
+  collapseFloor();
+  showChosung(state.terms[h.target].term);
+  recordWrong(state.terms[h.target].term);
+  h.wrong++; h.pos++;
+  clearWords();
+  if(h.floors<=0){ endHard(false); return; }
+  setTimeout(()=>{ if(state.screen==="hard") spawnRound(); }, 650);
+}
+function submitHard(){
+  const h=state.hard; const inp=$("#hardInput"); if(!inp||!h.started||h.answered) return;
+  const ans=inp.value.trim().replace(/\s+/g,"");
+  if(!ans) return;
+  const correct=state.terms[h.target].term.replace(/\s+/g,"");
+  if(ans===correct){
+    inp.value=""; h.answered=true; h.solved++; h.pos++;
+    markStudied(h.target);
+    const sc=$("#solvedCnt"); if(sc) sc.textContent=h.solved;
+    const k=h.words.findIndex(w=>w.correct);
+    const el=$(`.fword[data-w="${k}"]`); if(el) el.classList.add("hit");
+    toast("정답! 🎉");
+    if(h.solved>=TOTAL){ endHard(true); return; }
+    setTimeout(()=>{ if(state.screen==="hard"){ clearWords(); spawnRound(); } }, 500);
+  } else {
+    inp.value="";
+    showChosung(state.terms[h.target].term); // 틀리면 초성 힌트(건물은 안 무너짐)
+    inp.classList.add("shake"); setTimeout(()=>inp.classList.remove("shake"),400);
+  }
+}
+function showChosung(term){
+  const el=$("#chosung"); if(!el) return;
+  el.textContent=chosung(term);
+  el.style.display="block";
+  clearTimeout(state.hard.hintTimer);
+  state.hard.hintTimer=setTimeout(()=>{ if($("#chosung")) $("#chosung").style.display="none"; },2000);
+}
+function collapseFloor(){
+  const h=state.hard;
+  const stage=$("#hardStage"); if(!stage) return;
+  const idx=TOTAL-h.floors; // 맨 위칸부터 (column 배치라 data-f=0이 맨 위)
+  const fl=stage.querySelector(`.floor[data-f="${idx}"]`);
+  if(fl) fl.classList.add("gone");
+  h.floors--;
+  const fc=$("#floorCnt"); if(fc) fc.textContent=Math.max(0,h.floors);
+}
+function endHard(win){
+  const h=state.hard; cancelAnimationFrame(h.raf);
+  const score=h.solved*10 + h.floors*4;
+  recordScore("hard",score);
+  go("result",{game:"hard",score,wrong:h.wrong,win, extra: win?"모든 단어를 막아냈어요! 건물 사수 성공! 🏢✨":"건물이 무너졌어요… 다시 도전해요! 🌊"});
+}
+
+/* =========================================================
+   결과 화면
+   ========================================================= */
+ROUTES.result = ()=>{
+  const d=state.screenData;
+  return topbar("게임 결과","games")+`
+  <div class="screen center">
+    <div style="font-size:60px;margin:16px 0">${d.win===false?"💧":"🎉"}</div>
+    <h2>${GAMES[d.game].label} 완료!</h2>
+    ${d.extra?`<p class="muted">${esc(d.extra)}</p>`:""}
+    <div class="card-box" style="margin-top:14px">
+      <div style="font-size:40px;font-weight:800;color:var(--primary)">${d.score}점</div>
+      <p class="muted">틀린 횟수: ${d.wrong}</p>
+    </div>
+    <div class="row">
+      <button class="btn sec" onclick="go('games')">다른 게임</button>
+      <button class="btn" onclick="go('ranking')">랭킹 보기</button>
+    </div>
+    <button class="btn accent wide" onclick="go('myWrong')">📝 내 오답 확인</button>
+  </div>`;
+};
+
+/* =========================================================
+   내 오답노트
+   ========================================================= */
+ROUTES.myWrong = ()=>{
+  const items = state.myWrong.length
+    ? state.myWrong.map((term,i)=>{
+        const t=state.terms.find(x=>x.term===term);
+        return `<div class="list-item"><span class="n">${i+1}</span><div><b>${esc(term)}</b><div class="muted">${esc(t?t.desc:"")}</div></div></div>`;
+      }).join("")
+    : `<p class="muted center" style="margin-top:30px">아직 틀린 용어가 없어요! 잘하고 있어요 👏</p>`;
+  return topbar("내 오답노트","home")+`
+  <div class="screen">
+    <div class="hint">이번에 틀린 용어예요. 다시 플래시카드로 복습해봐요!</div>
+    ${items}
+    <button class="btn sec wide" onclick="startStudy()">📇 플래시카드로 복습</button>
+  </div>`;
+};
+
+/* =========================================================
+   랭킹 (게임별 Top 5)
+   ========================================================= */
+ROUTES.ranking = ()=>{
+  const ranks=loadRanks();
+  const blocks=Object.keys(GAMES).map(k=>{
+    const list=(ranks[k]||[]).slice(0,5);
+    const rows=list.length? list.map((r,i)=>`<tr><td class="rank">${["🥇","🥈","🥉","4","5"][i]||i+1}</td><td>${esc(r.name)}</td><td style="text-align:right;font-weight:700">${r.score}점</td></tr>`).join("")
+      : `<tr><td colspan="3" class="muted center">아직 기록 없음</td></tr>`;
+    return `<div class="card-box"><h3>${GAMES[k].label}</h3><table>${rows}</table></div>`;
+  }).join("");
+  return topbar("🏆 랭킹 (Top 5)","home")+`<div class="screen"><div class="hint">게임별 최고 점수 상위 5명이에요!</div><div class="grid-blocks">${blocks}</div></div>`;
+};
+
+/* =========================================================
+   관리자 모드
+   ========================================================= */
+ROUTES.adminLogin = ()=>{
+  return `
+  <div class="screen center">
+    <div style="font-size:56px;margin:30px 0 6px">🔒</div>
+    <h2>관리자 모드</h2>
+    <p class="muted">비밀번호를 입력하세요</p>
+    <div class="card-box" style="text-align:left">
+      <label>비밀번호</label>
+      <input id="adm-pw" type="password" inputmode="numeric" placeholder="****" onkeydown="if(event.key==='Enter')adminLogin()"/>
+      <button class="btn wide" style="margin-top:14px" onclick="adminLogin()">입장</button>
+    </div>
+    <button class="btn ghost" onclick="go('${state.user?'home':'login'}')">← 돌아가기</button>
+  </div>`;
+};
+function adminLogin(){
+  if($("#adm-pw").value===ADMIN_PW){ go("admin"); }
+  else toast("비밀번호가 틀렸어요");
+}
+ROUTES.admin = ()=>{
+  return topbar("관리자 대시보드", state.user?"home":"login")+`
+  <div class="screen">
+    <div class="grid2">
+      <div class="tile" onclick="go('adminUpload')"><span class="emoji">📤</span>시트 업로드<small>용어 15개 등록</small></div>
+      <div class="tile" onclick="go('adminRanks')"><span class="emoji">📊</span>게임별 랭킹<small>점수 대시보드</small></div>
+      <div class="tile" onclick="go('adminWrong')"><span class="emoji">📉</span>오답 순위<small>많이 틀린 용어</small></div>
+      <div class="tile" onclick="go('adminData')"><span class="emoji">📚</span>현재 데이터<small>15개 확인</small></div>
+    </div>
+    <button class="btn sec wide" style="margin-top:16px" onclick="resetAll()">⚠️ 랭킹·오답 기록 초기화</button>
+  </div>`;
+};
+function resetAll(){
+  if(confirm("모든 랭킹과 오답 기록을 지울까요?")){ saveRanks({}); saveWrong({}); toast("초기화 완료"); }
+}
+
+/* ---- 시트 업로드 ---- */
+ROUTES.adminUpload = ()=>{
+  return topbar("시트 업로드","admin")+`
+  <div class="screen">
+    <div class="hint">첫 행은 헤더(용어, 설명, 이미지)로 처리해요. 15행 데이터를 권장해요.</div>
+    <div class="card-box">
+      <h3>① 구글 시트 CSV URL</h3>
+      <p class="muted">구글 시트 → 파일 → 공유 → 웹에 게시 → CSV 링크를 붙여넣으세요.</p>
+      <input id="csv-url" type="url" placeholder="https://docs.google.com/.../pub?output=csv"/>
+      <button class="btn wide" onclick="loadCsvUrl()">URL에서 불러오기</button>
+    </div>
+    <div class="card-box">
+      <h3>② CSV 파일 업로드</h3>
+      <input id="csv-file" type="file" accept=".csv,text/csv" onchange="loadCsvFile(event)" style="padding:10px"/>
+    </div>
+    <div class="card-box">
+      <h3>③ 직접 붙여넣기</h3>
+      <p class="muted">용어,설명,이미지 형식 (쉼표 구분)</p>
+      <textarea id="csv-text" style="min-height:120px;padding:12px;font-size:14px;line-height:1.4" placeholder="용어,설명,이미지URL&#10;광합성,식물이 빛으로 양분을 만드는 과정,https://..."></textarea>
+      <button class="btn wide" onclick="loadCsvText()">붙여넣은 내용 적용</button>
+    </div>
+  </div>`;
+};
+function applyTerms(rows){
+  const terms=rowsToTerms(rows);
+  if(!terms.length){ toast("데이터를 읽지 못했어요"); return; }
+  state.terms=terms.slice(0,TOTAL);
+  saveTerms(state.terms);
+  toast(state.terms.length+"개 용어 등록 완료!");
+  go("adminData");
+}
+async function loadCsvUrl(){
+  const url=$("#csv-url").value.trim(); if(!url){toast("URL을 입력하세요");return;}
+  try{
+    toast("불러오는 중…");
+    const res=await fetch(url);
+    const text=await res.text();
+    applyTerms(parseCSV(text));
+  }catch(e){ toast("불러오기 실패 (CORS/공개설정 확인)"); }
+}
+function loadCsvFile(ev){
+  const f=ev.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>applyTerms(parseCSV(r.result));
+  r.readAsText(f,"utf-8");
+}
+function loadCsvText(){
+  const txt=$("#csv-text").value.trim(); if(!txt){toast("내용을 입력하세요");return;}
+  applyTerms(parseCSV(txt));
+}
+ROUTES.adminData = ()=>{
+  const rows=state.terms.map((t,i)=>`<tr><td class="rank">${i+1}</td><td><b>${esc(t.term)}</b><br><span class="muted" style="font-size:12px">${esc(t.desc)}</span></td><td>${t.img?`<img src="${esc(t.img)}" style="width:44px;height:44px;object-fit:cover;border-radius:8px" onerror="this.style.display='none'">`:"—"}</td></tr>`).join("");
+  return topbar("현재 데이터","admin")+`
+  <div class="screen">
+    <div class="hint">현재 앱에 등록된 ${state.terms.length}개 용어예요.</div>
+    <div class="card-box"><table><tr><th>#</th><th>용어 / 설명</th><th>이미지</th></tr>${rows}</table></div>
+    <button class="btn sec wide" onclick="go('adminUpload')">다시 업로드</button>
+  </div>`;
+};
+
+/* ---- 게임별 랭킹 대시보드 ---- */
+ROUTES.adminRanks = ()=>{
+  const ranks=loadRanks();
+  const blocks=Object.keys(GAMES).map(k=>{
+    const list=(ranks[k]||[]).slice(0,10);
+    const rows=list.length? list.map((r,i)=>`<tr><td class="rank">${i+1}</td><td>${esc(r.name)}</td><td class="muted">${esc(r.sid)}</td><td style="text-align:right;font-weight:700">${r.score}점</td></tr>`).join("")
+      : `<tr><td colspan="4" class="muted center">기록 없음</td></tr>`;
+    return `<div class="card-box"><h3>${GAMES[k].label}</h3><table><tr><th>순위</th><th>부캐</th><th>학번</th><th style="text-align:right">점수</th></tr>${rows}</table></div>`;
+  }).join("");
+  return topbar("게임별 랭킹","admin")+`<div class="screen"><div class="hint">각 게임 상위 10명 기록이에요.</div><div class="grid-blocks">${blocks}</div></div>`;
+};
+
+/* ---- 오답 순위 대시보드 ---- */
+ROUTES.adminWrong = ()=>{
+  const w=loadWrong();
+  const arr=Object.entries(w).sort((a,b)=>b[1]-a[1]);
+  const max=arr.length?arr[0][1]:1;
+  const bars=arr.length? arr.map(([term,cnt],i)=>`
+    <div class="bar-row">
+      <span class="name">${i+1}. ${esc(term)}</span>
+      <div class="bar-track"><i style="width:${Math.round(cnt/max*100)}%"></i></div>
+      <span class="cnt">${cnt}</span>
+    </div>`).join("")
+    : `<p class="muted center">아직 오답 기록이 없어요.</p>`;
+  return topbar("오답 용어 순위","admin")+`
+  <div class="screen">
+    <div class="hint">학생들이 많이 틀린 용어 순서예요. 복습 지도에 활용하세요!</div>
+    <div class="card-box">${bars}</div>
+  </div>`;
+};
+
+/* =========================================================
+   Upstage AI 챗봇
+   ========================================================= */
+state.chat=[];
+function openChat(){
+  const bg=document.createElement("div");
+  bg.className="modal-bg"; bg.id="chatModal";
+  bg.onclick=(e)=>{ if(e.target===bg) bg.remove(); };
+  bg.innerHTML=`
+    <div class="modal">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <strong style="flex:1">🤖 과학 도우미 AI</strong>
+        <button class="back" onclick="document.getElementById('chatModal').remove()">✕</button>
+      </div>
+      <div class="chat-log" id="chatLog"></div>
+      <div class="hard-input">
+        <input id="chatIn" placeholder="용어가 궁금해요! 예: 광합성이 뭐야?" onkeydown="if(event.key==='Enter')sendChat()"/>
+        <button class="btn sm" onclick="sendChat()">전송</button>
+      </div>
+    </div>`;
+  document.body.appendChild(bg);
+  renderChat();
+  if(state.chat.length===0){
+    state.chat.push({role:"ai",text:"안녕하세요! 과학 용어가 궁금하면 무엇이든 물어보세요 😊"});
+    renderChat();
+  }
+}
+function renderChat(){
+  const log=$("#chatLog"); if(!log) return;
+  log.innerHTML=state.chat.map(m=>`<div class="msg ${m.role==='me'?'me':'ai'}">${esc(m.text)}</div>`).join("");
+  log.scrollTop=log.scrollHeight;
+}
+async function sendChat(){
+  const inp=$("#chatIn"); if(!inp) return;
+  const q=inp.value.trim(); if(!q) return;
+  inp.value="";
+  state.chat.push({role:"me",text:q});
+  state.chat.push({role:"ai",text:"생각 중… 🤔"});
+  renderChat();
+  const termList=state.terms.map(t=>t.term).join(", ");
+  const sys=`너는 초등·중학생을 돕는 친절한 과학 선생님이야. 쉬운 말로 2~4문장으로 짧게 설명해줘. 오늘 배우는 용어: ${termList}`;
+  try{
+    const res=await fetch(CHAT_ENDPOINT,{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        messages:[{role:"system",content:sys},{role:"user",content:q}]
+      })
+    });
+    if(!res.ok) throw new Error("api");
+    const data=await res.json();
+    const ans=data.content || "답을 가져오지 못했어요.";
+    state.chat[state.chat.length-1].text=ans;
+  }catch(e){
+    // 서버리스 함수 미배포/오류 시 로컬 폴백
+    const found=state.terms.find(t=>q.includes(t.term));
+    state.chat[state.chat.length-1].text = found
+      ? `${found.term}: ${found.desc} 📘`
+      : "지금은 AI 연결이 안 돼요. (Vercel 배포 후 환경변수 UPSTAGE_API_KEY 설정이 필요해요) 대신 용어 이름을 정확히 말해주면 설명해줄게요!";
+  }
+  renderChat();
+}
+
+/* =========================================================
+   시작
+   ========================================================= */
+(function init(){
+  applyTheme(); // 저장된 테마(라이트/다크/자동) 적용
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{ if(DB.get("sf_theme","auto")==="auto") render(); });
+  if(state.user){ state.studied=loadStudied(); state.screen="home"; }
+  render();
+})();
+</script>
+</body>
+</html>
