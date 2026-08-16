@@ -123,6 +123,21 @@
   .face.back img{width:100%;max-height:48%;object-fit:contain;border-radius:12px;background:var(--line);margin-bottom:12px;}
   .face.back .term{font-size:22px;font-weight:800;margin-bottom:6px;}
   .face.back .desc{font-size:17px;line-height:1.55;}
+  /* TTS 언어 선택 + 듣기 버튼 */
+  .tts-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;}
+  .tts-title{font-size:13px;font-weight:700;color:var(--muted);margin-right:2px;}
+  .tts-lang{min-height:34px;padding:0 12px;border-radius:999px;background:var(--card);color:var(--muted);font-size:13px;font-weight:700;box-shadow:var(--shadow-sm);}
+  .tts-lang.on{color:#fff;background:var(--primary);box-shadow:var(--shadow-sm);}
+  .tts-lang:active{box-shadow:var(--shadow-in);}
+  .spk{min-height:38px;padding:0 14px;border-radius:12px;background:var(--card);color:var(--primary);font-size:15px;font-weight:700;box-shadow:var(--shadow-sm);margin-top:12px;}
+  .spk.sm{min-height:30px;padding:0 8px;font-size:13px;margin-top:0;margin-left:4px;vertical-align:middle;}
+  .spk:active{box-shadow:var(--shadow-in);}
+  .tts-out{min-height:20px;margin:10px 0 0;padding:10px 12px;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border-radius:12px;box-shadow:var(--shadow-in);}
+  .tts-out:empty{display:none;}
+  .mic-btn{background:var(--card);color:var(--primary);font-size:18px;}
+  .mic-btn.listening{background:var(--bad);color:#fff;animation:micpulse 1s infinite;}
+  @keyframes micpulse{0%,100%{transform:scale(1);}50%{transform:scale(1.13);}}
+  .chat-spk{margin:0 0 0 6px;min-height:26px;padding:0 8px;font-size:12px;vertical-align:middle;}
 
   /* matching (Easy) */
   .match-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px;}
@@ -196,10 +211,13 @@
   .list-item .n{font-weight:800;color:var(--bad);width:26px;text-align:center;}
   .badge{background:var(--bg);color:var(--bad);border-radius:999px;padding:3px 12px;font-size:12px;font-weight:700;margin-left:auto;box-shadow:var(--shadow-in);}
 
-  .fab{position:fixed;right:calc(50% - 260px + 14px);bottom:20px;z-index:30;}
+  .fab{position:fixed;right:calc(50% - 260px + 14px);bottom:20px;z-index:30;touch-action:none;}
   @media(max-width:540px){.fab{right:14px;}}
-  .fab button{width:60px;height:60px;border-radius:50%;background:var(--card);color:var(--accent);font-size:26px;box-shadow:var(--shadow);}
-  .fab button:active{box-shadow:var(--shadow-in);}
+  .fab-btn{width:66px;height:66px;padding:0;border:none;border-radius:20px;background:transparent;box-shadow:0 8px 20px rgba(40,60,130,.4);overflow:hidden;display:block;cursor:grab;animation:fabbob 2.8s ease-in-out infinite;}
+  .fab-btn:active{cursor:grabbing;}
+  .fab.dragging .fab-btn{animation:none;box-shadow:0 12px 26px rgba(40,60,130,.55);}
+  .fab-btn svg{width:100%;height:100%;display:block;pointer-events:none;}
+  @keyframes fabbob{0%,100%{transform:translateY(0);}50%{transform:translateY(-5px);}}
 
   /* chatbot */
   .chat-log{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;min-height:40vh;}
@@ -368,7 +386,83 @@ const state = {
   terms: loadTerms(),
   studied: [], // 학습/통과한 용어 index 집합
   myWrong: [], // 이번 세션 학생 오답
+  ttsLang: DB.get("sf_ttslang","ko"),  // 플래시카드 TTS 언어
+  trCache: DB.get("sf_tr", {}),        // 번역 캐시
 };
+
+/* ---------- TTS (음성 읽기) + 번역 ---------- */
+const TTS_LANGS = [
+  {code:"en", label:"English", enName:"English",              bcp:"en-US"},
+  {code:"zh", label:"中文",     enName:"Chinese (Simplified)",  bcp:"zh-CN"},
+  {code:"ru", label:"Русский", enName:"Russian",              bcp:"ru-RU"},
+  {code:"ko", label:"한국어",   enName:"Korean",               bcp:"ko-KR"},
+  {code:"uz", label:"O‘zbek",  enName:"Uzbek",                bcp:"uz-UZ"}
+];
+function setTtsLang(code){ state.ttsLang=code; DB.set("sf_ttslang",code); render(); }
+function speak(text, bcp){
+  if(!("speechSynthesis" in window)){ toast("이 브라우저는 음성 읽기를 지원하지 않아요"); return; }
+  try{
+    window.speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang=bcp; u.rate=0.92;
+    const vs=window.speechSynthesis.getVoices();
+    const v=vs.find(x=>x.lang && x.lang.toLowerCase().replace("_","-").startsWith(bcp.slice(0,2).toLowerCase()));
+    if(v) u.voice=v;
+    window.speechSynthesis.speak(u);
+    return !!v; // 해당 언어 음성 존재 여부
+  }catch(e){ toast("읽기 오류"); }
+}
+async function getTranslation(term, kind, lang){
+  const src = kind==="term" ? term.term : term.desc;
+  if(lang==="ko" || !src) return src;
+  const key = lang+"|"+kind+"|"+term.term;
+  if(state.trCache[key]) return state.trCache[key];
+  const L=TTS_LANGS.find(x=>x.code===lang);
+  try{
+    const res=await fetch(CHAT_ENDPOINT,{
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({messages:[
+        {role:"system", content:`You are a translation engine. Translate the Korean text into ${L.enName}. Reply with ONLY the final translated text on a single line — no reasoning, no alternatives, no notes, no quotes, no markdown, no <think> tags.`},
+        {role:"user", content:src}
+      ]})
+    });
+    if(!res.ok) throw 0;
+    const d=await res.json();
+    const out=cleanTranslation(d.content||"");
+    if(out){ state.trCache[key]=out; DB.set("sf_tr",state.trCache); return out; }
+  }catch(e){}
+  return null;
+}
+/* 모델이 붙일 수 있는 사족(<think>, 코드펜스, 따옴표, 라벨)을 제거해 번역문만 남김 */
+function cleanTranslation(s){
+  if(!s) return "";
+  s = s.replace(/<think>[\s\S]*?<\/think>/gi,"");   // 추론 블록 제거
+  if(/<\/think>/i.test(s)) s = s.split(/<\/think>/i).pop(); // 열림 태그 없이 새는 경우
+  s = s.replace(/```[\s\S]*?```/g,"");              // 코드펜스 제거
+  const m = s.match(/(?:final[^\n:]*translation|translation|번역)\s*[:：]\s*([\s\S]+)$/i);
+  if(m) s = m[1];                                    // "…translation:" 라벨 뒤 우선
+  // 줄별로 마크다운 강조 제거 후, 실제 번역이 담긴 마지막 줄 채택
+  const lines = s.split(/\n/).map(x=>x.replace(/[*_`>#]/g,"").trim()).filter(Boolean);
+  s = lines.length ? lines[lines.length-1] : s;
+  return s.replace(/^["'“”«»()\s]+|["'“”«»()\s]+$/g,"").trim();
+}
+async function speakField(kind){
+  const t=state.terms[state.cardIdx];
+  const src = kind==="term" ? t.term : t.desc;
+  const L=TTS_LANGS.find(x=>x.code===state.ttsLang);
+  const out=$("#ttsOut");
+  if(state.ttsLang==="ko"){ if(out) out.textContent="🔊 "+src; speak(src, L.bcp); return; }
+  if(out) out.textContent="번역·읽는 중… ⏳";
+  const tr=await getTranslation(t, kind, state.ttsLang);
+  if(tr){
+    if(out) out.textContent="🔊 ["+L.label+"] "+tr;
+    const hasVoice=speak(tr, L.bcp);
+    if(hasVoice===false && out) out.textContent += "  ⚠️(이 기기에 "+L.label+" 음성이 없어 텍스트만 표시)";
+  }else{
+    if(out) out.textContent="번역이 안 돼 한국어로 읽어요: "+src;
+    speak(src, TTS_LANGS.find(x=>x.code==="ko").bcp);
+  }
+}
 
 const GAMES = {
   easy1:{label:"Easy I", type:"match", set:0},
@@ -392,6 +486,34 @@ function powerSVG(size){
     </linearGradient></defs>
     <path d="M68 32 A30 30 0 1 1 32 32" fill="none" stroke="url(#${id})" stroke-width="12" stroke-linecap="round"/>
     <line x1="50" y1="14" x2="50" y2="52" stroke="url(#${id})" stroke-width="12" stroke-linecap="round"/>
+  </svg>`;
+}
+/* 챗봇 로봇 아이콘 (인라인 SVG — 외부 이미지 없이 어디서나 선명) */
+function chatIconSVG(){
+  const id="rb"+Math.random().toString(36).slice(2,7);
+  return `<svg viewBox="0 0 100 100" width="100%" height="100%" role="img" aria-label="AI 챗봇">
+    <defs>
+      <linearGradient id="${id}bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#6aa2ff"/><stop offset="1" stop-color="#6b6ff0"/></linearGradient>
+      <linearGradient id="${id}sc" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2b3048"/><stop offset="1" stop-color="#1a1d30"/></linearGradient>
+    </defs>
+    <rect x="3" y="3" width="94" height="94" rx="24" fill="url(#${id}bg)"/>
+    <line x1="50" y1="35" x2="50" y2="27" stroke="#e7ecff" stroke-width="3.4" stroke-linecap="round"/>
+    <circle cx="50" cy="22.5" r="4.6" fill="#eef2ff"/>
+    <rect x="19" y="53" width="8" height="16" rx="4" fill="#ffffff"/>
+    <rect x="73" y="53" width="8" height="16" rx="4" fill="#ffffff"/>
+    <rect x="24" y="37" width="52" height="42" rx="16" fill="#ffffff"/>
+    <rect x="34" y="83" width="32" height="15" rx="9" fill="#ffffff"/>
+    <rect x="31" y="45" width="38" height="26" rx="11" fill="url(#${id}sc)"/>
+    <rect x="39" y="53" width="6.5" height="9.5" rx="3.2" fill="#57e6ff"/>
+    <rect x="54.5" y="53" width="6.5" height="9.5" rx="3.2" fill="#57e6ff"/>
+    <path d="M44.5 64 Q50 69.5 55.5 64" fill="none" stroke="#57e6ff" stroke-width="3" stroke-linecap="round"/>
+    <rect x="66" y="24" width="27" height="18" rx="8" fill="#ffffff"/>
+    <path d="M72 42 l4 5 l3 -5 z" fill="#ffffff"/>
+    <circle cx="73" cy="33" r="2.1" fill="#6b83ff"/>
+    <circle cx="79.5" cy="33" r="2.1" fill="#6b83ff"/>
+    <circle cx="86" cy="33" r="2.1" fill="#6b83ff"/>
   </svg>`;
 }
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
@@ -500,6 +622,43 @@ function render(){
   const r = ROUTES[state.screen] || ROUTES.login;
   app.innerHTML = r();
   if(state._after){const f=state._after;state._after=null;f();}
+  setupFab(); // 챗봇 아이콘 드래그 이동 설정
+}
+
+/* 챗봇 아이콘: 드래그로 이동(위치 저장) · 탭하면 열기 */
+function setupFab(){
+  const fab=document.getElementById("fab"); if(!fab) return;
+  const SIZE=66;
+  const clamp=(x,y)=>({
+    x:Math.max(6,Math.min(window.innerWidth -SIZE-6,x)),
+    y:Math.max(6,Math.min(window.innerHeight-SIZE-6,y))
+  });
+  const place=(x,y)=>{ fab.style.left=x+"px"; fab.style.top=y+"px"; fab.style.right="auto"; fab.style.bottom="auto"; };
+  const saved=DB.get("sf_fabpos",null);
+  if(saved){ const c=clamp(saved.left,saved.top); place(c.x,c.y); }
+  let drag=false, moved=false, sx=0, sy=0, ox=0, oy=0;
+  const pt=e=>e.touches?{x:e.touches[0].clientX,y:e.touches[0].clientY}:{x:e.clientX,y:e.clientY};
+  fab.addEventListener("pointerdown",e=>{
+    drag=true; moved=false;
+    const p=pt(e), r=fab.getBoundingClientRect();
+    sx=p.x; sy=p.y; ox=p.x-r.left; oy=p.y-r.top;
+    place(r.left,r.top); fab.classList.add("dragging");
+    try{ fab.setPointerCapture(e.pointerId); }catch(_){}
+    e.preventDefault();
+  });
+  fab.addEventListener("pointermove",e=>{
+    if(!drag) return;
+    const p=pt(e);
+    if(Math.abs(p.x-sx)+Math.abs(p.y-sy)>6) moved=true;
+    const c=clamp(p.x-ox,p.y-oy); place(c.x,c.y);
+  });
+  const end=()=>{
+    if(!drag) return; drag=false; fab.classList.remove("dragging");
+    if(moved){ const r=fab.getBoundingClientRect(); DB.set("sf_fabpos",{left:r.left,top:r.top}); }
+    else { openChat(); } // 이동 없이 탭 → 챗봇 열기
+  };
+  fab.addEventListener("pointerup",end);
+  fab.addEventListener("pointercancel",()=>{drag=false; fab.classList.remove("dragging");});
 }
 
 /* 공통 상단바(진행바 포함) */
@@ -582,7 +741,7 @@ ROUTES.home = ()=>{
     <button class="btn sec wide" style="margin-top:16px" onclick="go('adminLogin')">🔒 관리자 모드</button>
     <button class="btn ghost" onclick="logout()">다른 계정으로 로그인</button>
   </div>
-  <div class="fab"><button onclick="openChat()" title="AI에게 질문">💬</button></div>`;
+  <div class="fab" id="fab"><button class="fab-btn" title="AI에게 질문 (드래그해서 옮길 수 있어요)">${chatIconSVG()}</button></div>`;
 };
 function logout(){ state.user=null; DB.set("sf_user",null); go("login"); }
 
@@ -594,17 +753,25 @@ ROUTES.study = ()=>{
   const t=state.terms[state.cardIdx];
   return topbar("플래시카드 학습","home")+`
   <div class="screen">
-    <div class="hint">카드를 <b>탭</b>하면 뒤집혀요. ‹ › 버튼이나 좌우 스와이프로 넘겨요. (${state.cardIdx+1}/${state.terms.length})</div>
+    <div class="hint">카드를 <b>탭</b>하면 뒤집혀요. 🔊 버튼으로 <b>용어·설명을 골라 들을 수</b> 있어요. (${state.cardIdx+1}/${state.terms.length})</div>
+    <div class="tts-bar study-controls">
+      <span class="tts-title">🔊 음성 언어</span>
+      ${TTS_LANGS.map(l=>`<button class="tts-lang ${state.ttsLang===l.code?"on":""}" onclick="setTtsLang('${l.code}')">${l.label}</button>`).join("")}
+    </div>
     <div class="flash-stage">
       <div class="flash ${state.flip?"flip":""}" id="flash" onclick="flipCard()">
-        <div class="face front">${esc(t.term)}</div>
+        <div class="face front">
+          <div>${esc(t.term)}</div>
+          <button class="spk" onclick="event.stopPropagation();speakField('term')">🔊 듣기</button>
+        </div>
         <div class="face back">
           ${t.img?`<img src="${esc(t.img)}" alt="" onerror="this.style.display='none'">`:""}
-          <div class="term">${esc(t.term)}</div>
-          <div class="desc">${esc(t.desc)}</div>
+          <div class="term">${esc(t.term)} <button class="spk sm" onclick="event.stopPropagation();speakField('term')">🔊</button></div>
+          <div class="desc">${esc(t.desc)} <button class="spk sm" onclick="event.stopPropagation();speakField('desc')">🔊</button></div>
         </div>
       </div>
     </div>
+    <div id="ttsOut" class="tts-out study-controls"></div>
     <div class="row study-controls">
       <button class="btn sec" onclick="prevCard()">‹ 이전</button>
       <button class="btn" onclick="nextCard()">다음 ›</button>
@@ -1159,33 +1326,69 @@ ROUTES.adminStudents = ()=>{
    Upstage AI 챗봇
    ========================================================= */
 state.chat=[];
+state.chatLang=DB.get("sf_chatlang","ko"); // 챗봇 답변·음성 언어
+let _recog=null, _listening=false;
+
 function openChat(){
   const bg=document.createElement("div");
   bg.className="modal-bg"; bg.id="chatModal";
-  bg.onclick=(e)=>{ if(e.target===bg) bg.remove(); };
+  bg.onclick=(e)=>{ if(e.target===bg){ stopMic(); bg.remove(); } };
+  const langs=TTS_LANGS.map(l=>`<button class="tts-lang ${state.chatLang===l.code?"on":""}" data-l="${l.code}" onclick="setChatLang('${l.code}')">${l.label}</button>`).join("");
   bg.innerHTML=`
     <div class="modal">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
         <strong style="flex:1">🤖 과학 도우미 AI</strong>
-        <button class="back" onclick="document.getElementById('chatModal').remove()">✕</button>
+        <button class="back" onclick="stopMic();document.getElementById('chatModal').remove()">✕</button>
       </div>
+      <div class="tts-bar" id="chatLangBar"><span class="tts-title">🌐 답변·음성 언어</span>${langs}</div>
       <div class="chat-log" id="chatLog"></div>
       <div class="hard-input">
-        <input id="chatIn" placeholder="용어가 궁금해요! 예: 광합성이 뭐야?" onkeydown="if(event.key==='Enter')sendChat()"/>
+        <button class="btn sm mic-btn" id="micBtn" onclick="toggleMic()" title="음성으로 질문하기">🎤</button>
+        <input id="chatIn" placeholder="입력하거나 🎤로 말하세요" onkeydown="if(event.key==='Enter')sendChat()"/>
         <button class="btn sm" onclick="sendChat()">전송</button>
       </div>
     </div>`;
   document.body.appendChild(bg);
   renderChat();
   if(state.chat.length===0){
-    state.chat.push({role:"ai",text:"안녕하세요! 과학 용어가 궁금하면 무엇이든 물어보세요 😊"});
+    state.chat.push({role:"ai",text:"안녕하세요! 과학 용어가 궁금하면 무엇이든 물어보세요 😊 (위에서 답변 언어를 고르고, 🎤로 말해도 돼요)"});
     renderChat();
   }
 }
+function setChatLang(code){
+  state.chatLang=code; DB.set("sf_chatlang",code);
+  document.querySelectorAll("#chatLangBar .tts-lang").forEach(b=>b.classList.toggle("on", b.dataset.l===code));
+  if(_recog){ const L=TTS_LANGS.find(x=>x.code===code); _recog.lang=L?L.bcp:"ko-KR"; }
+}
+/* ---- 음성 인식(마이크) ---- */
+function updateMicUI(){ const b=document.getElementById("micBtn"); if(b) b.classList.toggle("listening",_listening); }
+function stopMic(){ if(_recog){ try{_recog.stop();}catch(e){} } _listening=false; updateMicUI(); }
+function toggleMic(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ toast("이 브라우저는 음성 인식을 지원하지 않아요 (크롬/엣지 권장)"); return; }
+  if(_listening){ stopMic(); return; }
+  _recog=new SR();
+  const L=TTS_LANGS.find(x=>x.code===state.chatLang);
+  _recog.lang=L?L.bcp:"ko-KR";
+  _recog.interimResults=true; _recog.continuous=false; _recog.maxAlternatives=1;
+  const inp=document.getElementById("chatIn");
+  _recog.onresult=(e)=>{ let txt=""; for(let i=0;i<e.results.length;i++) txt+=e.results[i][0].transcript; if(inp) inp.value=txt; };
+  _recog.onerror=(e)=>{ toast(e.error==="not-allowed"?"마이크 권한을 허용해 주세요":"음성 인식 오류"); stopMic(); };
+  _recog.onend=()=>{ _listening=false; updateMicUI(); const v=inp&&inp.value.trim(); if(v) sendChat(); };
+  try{ _recog.start(); _listening=true; updateMicUI(); toast("🎤 말하세요…"); }catch(e){ toast("마이크를 시작할 수 없어요"); }
+}
 function renderChat(){
   const log=$("#chatLog"); if(!log) return;
-  log.innerHTML=state.chat.map(m=>`<div class="msg ${m.role==='me'?'me':'ai'}">${esc(m.text)}</div>`).join("");
+  log.innerHTML=state.chat.map((m,i)=> m.role==="ai"
+    ? `<div class="msg ai">${esc(m.text)}<button class="spk sm chat-spk" onclick="speakChat(${i})" title="듣기">🔊</button></div>`
+    : `<div class="msg me">${esc(m.text)}</div>`
+  ).join("");
   log.scrollTop=log.scrollHeight;
+}
+function speakChat(i){
+  const m=state.chat[i]; if(!m||!m.text) return;
+  const L=TTS_LANGS.find(x=>x.code===state.chatLang)||{bcp:"ko-KR"};
+  speak(m.text, L.bcp);
 }
 async function sendChat(){
   const inp=$("#chatIn"); if(!inp) return;
@@ -1195,18 +1398,18 @@ async function sendChat(){
   state.chat.push({role:"ai",text:"생각 중… 🤔"});
   renderChat();
   const termList=state.terms.map(t=>t.term).join(", ");
-  const sys=`너는 초등·중학생을 돕는 친절한 과학 선생님이야. 쉬운 말로 2~4문장으로 짧게 설명해줘. 오늘 배우는 용어: ${termList}`;
+  const L=TTS_LANGS.find(x=>x.code===state.chatLang)||{enName:"Korean"};
+  const sys=`You are a friendly science teacher for elementary/middle school students. Explain simply in 2-4 short sentences. Always answer ONLY in ${L.enName}, regardless of the language of the question. Do not include <think> tags or reasoning. Today's lesson terms (Korean): ${termList}`;
   try{
     const res=await fetch(CHAT_ENDPOINT,{
       method:"POST",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        messages:[{role:"system",content:sys},{role:"user",content:q}]
-      })
+      body:JSON.stringify({ messages:[{role:"system",content:sys},{role:"user",content:q}] })
     });
     if(!res.ok) throw new Error("api");
     const data=await res.json();
-    const ans=data.content || "답을 가져오지 못했어요.";
+    let ans=(data.content || "답을 가져오지 못했어요.").replace(/<think>[\s\S]*?<\/think>/gi,"").trim();
+    if(/<\/think>/i.test(ans)) ans=ans.split(/<\/think>/i).pop().trim(); // 추론 누수 제거
     state.chat[state.chat.length-1].text=ans;
   }catch(e){
     // 서버리스 함수 미배포/오류 시 로컬 폴백
